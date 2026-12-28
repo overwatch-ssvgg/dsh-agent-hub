@@ -1,0 +1,8 @@
+# bundle patch：profile 的 dsh.profile.bundles 出现 dsh-agent-hub 时由宿主按序应用。
+# 这里只提供通用默认配置（不写个人路径）：默认不跟踪其他目录，变更感知默认关闭。
+# 需要跟踪个人文档体系/变更感知范围时，在 profile 的 cordis.patch.yml 用同 id 覆盖行
+# 完整重述 config（Loader 对 config 是整体替换、不深合并）；示例见 examples/personal-docs.yml。
+- insert:
+    - id: agent-hub
+      name: 'dsh-agent-hub'
+      config: {}

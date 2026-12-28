@@ -1,0 +1,68 @@
+{
+  "name": "dsh-agent-hub",
+  "version": "0.6.0",
+  "description": "DeepSeek Harness plugin: inject a user instruction section, discover and index local docs through the read-only doc_route tool, provide a settings page, and optionally watch DSH-side changes.",
+  "license": "MIT",
+  "author": "dsh-agent-hub contributors",
+  "homepage": "https://github.com/overwatch-ssvgg/dsh-agent-hub#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/overwatch-ssvgg/dsh-agent-hub.git"
+  },
+  "bugs": {
+    "url": "https://github.com/overwatch-ssvgg/dsh-agent-hub/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "cordis",
+    "plugin",
+    "docs",
+    "instructions",
+    "change-watch"
+  ],
+  "icon": "icon.svg",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "change-watch.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    ".gitignore",
+    "scripts",
+    "locale",
+    "examples",
+    "icon.svg"
+  ],
+  "scripts": {
+    "selftest": "node scripts/selftest.mjs",
+    "validate": "node scripts/selftest.mjs --validate",
+    "collect-baseline": "node scripts/collect-baseline.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-settings-general"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.2 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0"
+  }
+}
