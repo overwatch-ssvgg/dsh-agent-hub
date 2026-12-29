@@ -1,0 +1,9 @@
+# 仅启用内置 AgentDocs 模板初始化与自动发现的最小配置示例。
+# 复制到 profile 的 cordis.patch.yml 后替换 <HOME>（这是同 id 覆盖，不要写 insert）。
+- id: agent-hub
+  name: dsh-agent-hub
+  config:
+    dataRoot: '<HOME>'
+    starter:
+      target: AgentDocs
+      autoDiscover: true

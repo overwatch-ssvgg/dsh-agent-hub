@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { isInsideDir } from './starter.js'
 
 export const CHANGE_WATCH_VERSION = 1
 export const CATEGORY_ORDER = ['profile', 'config', 'instruction', 'workspace', 'skill', 'plugin', 'script', 'dep']
@@ -89,12 +90,6 @@ function sha256File(abs) {
 
 function readJsonSafe(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }
-}
-
-function isInsideDir(parent, child) {
-  const rel = path.relative(String(parent).toLowerCase(), String(child).toLowerCase())
-  if (rel === '') return true
-  return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)
 }
 
 function fingerprintId(abs, dataRoot) {

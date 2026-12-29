@@ -1,7 +1,7 @@
 {
   "name": "dsh-agent-hub",
-  "version": "0.6.0",
-  "description": "DeepSeek Harness plugin: inject a user instruction section, discover and index local docs through the read-only doc_route tool, provide a settings page, and optionally watch DSH-side changes.",
+  "version": "0.8.0",
+  "description": "DeepSeek Harness plugin: inject a user instruction section, initialize the built-in AgentDocs template skeleton, build a hierarchical document tree from system to README/AGENTS to anything, query/traverse/read/validate/register docs through doc_route, provide a settings page, and optionally watch DSH-side changes.",
   "license": "MIT",
   "author": "dsh-agent-hub contributors",
   "homepage": "https://github.com/overwatch-ssvgg/dsh-agent-hub#readme",
@@ -19,6 +19,8 @@
     "cordis",
     "plugin",
     "docs",
+    "agent-docs",
+    "template",
     "instructions",
     "change-watch"
   ],
@@ -33,6 +35,8 @@
   },
   "files": [
     "index.js",
+    "starter.js",
+    "hierarchy.js",
     "change-watch.js",
     "client.js",
     "cordis.patch.yml",
@@ -43,11 +47,13 @@
     "scripts",
     "locale",
     "examples",
+    "templates",
     "icon.svg"
   ],
   "scripts": {
     "selftest": "node scripts/selftest.mjs",
     "validate": "node scripts/selftest.mjs --validate",
+    "preflight": "node scripts/release-check.mjs",
     "collect-baseline": "node scripts/collect-baseline.mjs"
   },
   "dsh": {

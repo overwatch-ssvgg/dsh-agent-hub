@@ -9,6 +9,8 @@ import crypto from 'node:crypto'
 import { Readable } from 'node:stream'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { apply, inject, name, buildDocIndexText, safeBuildDocIndexText, DOC_INDEX_FALLBACK } from '../index.js'
+import { textMentionsPath } from '../hierarchy.js'
+import { isInsideDir, loadTemplate } from '../starter.js'
 import {
   collectFingerprints, diffFingerprints, checkForChanges, createChangeWatcher,
   markReconciled, parseSince, readLedger, resolvePaths,
@@ -589,7 +591,7 @@ async function main() {
       work: path.join(base, 'workspace'),
       tool: path.join(base, 'tools'),
     }
-    writeFile(path.join(roots.overview, 'README.md'), '# 总览\n总览正文约定\n')
+    writeFile(path.join(roots.overview, 'README.md'), '# 总览\n总览正文约定\n\n- [入口](入口.md)\n- [规则](规则.md)\n- [能力](能力.md)\n- [子文档](Sub/readme.md)\n- [note.txt](note.txt)\n- [note.md](note.md)\n- [notes](../notes/README.md)\n- [项目](../workspace/项目/README.md)\n- [工具总览](../tools/README.md)\n')
     writeFile(path.join(roots.overview, '规则.md'), '# 规则\n规则正文约定\n')
     writeFile(path.join(roots.overview, '能力.md'), '# 能力\n能力正文约定\n')
     writeFile(path.join(roots.overview, 'Sub', 'readme.md'), '# 子文档\n子文档正文\n')
@@ -599,13 +601,13 @@ async function main() {
     writeFile(path.join(roots.overview, '入口.md'), '首行入口\n# 入口标题\n')
     writeFile(path.join(roots.overview, 'node_modules', 'x', 'README.md'), '不应收录\n')
     writeFile(path.join(roots.overview, '备份', 'README.md'), '不应收录\n')
-    writeFile(path.join(roots.exp, 'README.md'), '# notes\n')
+    writeFile(path.join(roots.exp, 'README.md'), '# notes\n\n- [经验笔记](x/note.TXT)\n')
     writeFile(path.join(roots.exp, 'x', 'note.TXT'), '# 经验笔记\n')
-    writeFile(path.join(roots.work, '项目', 'README.md'), '# 项目\n')
+    writeFile(path.join(roots.work, '项目', 'README.md'), '# 项目\n\n- [产出任务](产出/任务/README.md)\n- [项目 AGENTS](AGENTS.md)\n')
     writeFile(path.join(roots.work, '项目', '产出', '任务', 'README.md'), '# 产出任务\n')
     writeFile(path.join(roots.work, '项目', '说明.txt'), '不应收录\n')
     writeFile(path.join(roots.work, '项目', 'AGENTS.md'), '# 项目 AGENTS\n')
-    writeFile(path.join(roots.tool, 'README.md'), '# 工具总览\n')
+    writeFile(path.join(roots.tool, 'README.md'), '# 工具总览\n\n- [脚本说明](scripts/README.txt)\n')
     writeFile(path.join(roots.tool, 'scripts', 'README.txt'), '# 脚本说明\n')
     writeFile(path.join(roots.tool, 'CLI', 'README.md'), '不应收录\n')
     writeFile(path.join(roots.tool, 'tesseract', 'README.md'), '不应收录\n')
@@ -744,7 +746,7 @@ async function main() {
     check('工具 list：分页不重叠', list2.items.some((i) => list1.items.some((j) => j.id === i.id)), false)
     const listAll = await toolDef.execute({ action: 'list', limit: 200 })
     check('工具 list：全部 15', listAll.items.length, 15)
-    check('工具 list：项字段完整', Object.keys(listAll.items[0]).sort(), ['aliases', 'bytes', 'error', 'exists', 'id', 'injectedBy', 'layer', 'mtimeMs', 'owner', 'path', 'required', 'sha256', 'title'])
+    check('工具 list：项字段完整', Object.keys(listAll.items[0]).sort(), ['aliases', 'bytes', 'childIds', 'depth', 'error', 'exists', 'id', 'injectedBy', 'kind', 'layer', 'mtimeMs', 'owner', 'parentIds', 'path', 'readable', 'required', 'sha256', 'source', 'title'])
     const listExp = await toolDef.execute({ action: 'list', layer: 'experience' })
     check('工具 list：layer=experience 2 篇', [listExp.total, listExp.items.every((i) => i.layer === 'experience')], [2, true])
     const listQ = await toolDef.execute({ action: 'list', query: 'docs/note.txt' })
@@ -772,7 +774,7 @@ async function main() {
     const rd = await toolDef.execute({ action: 'read', id: 'overview' })
     check('工具 read：overview ok', rd.ok, true)
     check('工具 read：overview title', rd.title, '总览')
-    check('工具 read：overview content', rd.content, '# 总览\n总览正文约定\n')
+    check('工具 read：overview content', rd.content, '# 总览\n总览正文约定\n\n- [入口](入口.md)\n- [规则](规则.md)\n- [能力](能力.md)\n- [子文档](Sub/readme.md)\n- [note.txt](note.txt)\n- [note.md](note.md)\n- [notes](../notes/README.md)\n- [项目](../workspace/项目/README.md)\n- [工具总览](../tools/README.md)\n')
     check('工具 read：overview bytes/sha/mtime', [rd.bytes, rd.sha256, typeof rd.mtimeMs], [fs.statSync(path.join(roots.overview, 'README.md')).size, sha(fs.readFileSync(path.join(roots.overview, 'README.md'))), 'number'])
     check('工具 read：overview layer/owner/truncated', [rd.layer, rd.owner, rd.truncated], ['routing', 'dsh-agent-hub', false])
     const rdEntry = await toolDef.execute({ action: 'read', id: 'entry' })
@@ -874,7 +876,7 @@ async function main() {
     const emptyEntry = st3.json.documents.find((d) => d.id === 'workspace/empty/README.md')
     check('J3：空文件 entry exists=true bytes=0 error=null', [emptyEntry.exists, emptyEntry.bytes, emptyEntry.error, emptyEntry.sha256, emptyEntry.title], [true, 0, null, sha(''), 'README.md'])
     const j3Read = await h3.tools[0].execute({ action: 'read', id: 'workspace/bad/README.md' })
-    check('J3：工具 read 非法 UTF-8', [j3Read.ok, j3Read.code], [false, 'invalid_utf8'])
+    check('J3：工具 read 非法 UTF-8 按二进制返回', [j3Read.ok, j3Read.content, j3Read.readable, j3Read.binary, j3Read.kind, j3Read.bytes, j3Read.sha256], [true, null, false, true, 'binary', 3, sha(fs.readFileSync(badFile))])
 
     // J4 AGENTS 归属冲突
     const dir4 = path.join(TMP, 'j-owner')
@@ -1173,8 +1175,8 @@ async function main() {
   {
     const ui = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
      check('L1：设置页模块与插槽名为 Agent Hub', [ui.includes('id: "dsh-agent-hub"'), ui.includes('id: "agent-hub"'), ui.includes('label: "Agent Hub"')], [true, true, true])
-    check('L2：设置页三块标题齐全', ['系统指令', '文档索引（只读）', '变更感知（只读）'].every((t) => ui.includes(t)), true)
-    check('L3：设置页接口走新路由且无旧路由', ['/api/agent-hub/state', '/api/agent-hub/content', '/api/agent-hub/save'].every((t) => ui.includes(t)) && !ui.includes('/api/user-instructions/'), true)
+    check('L2：设置页区块标题齐全', ['系统指令', 'AgentDocs 模板与初始化', '文档索引（只读）', '变更感知（只读）'].every((t) => ui.includes(t)), true)
+    check('L3：设置页接口走新路由且无旧路由', ['/api/agent-hub/state', '/api/agent-hub/content', '/api/agent-hub/save', '/api/agent-hub/init-docs'].every((t) => ui.includes(t)) && !ui.includes('/api/user-instructions/'), true)
     const hubRoot = path.join(TMP, 'hub-state-cw')
     const hubPaths = resolvePaths(hubRoot)
     writeFile(hubPaths.instructionFile, '# 系统指令\n')
@@ -1202,6 +1204,236 @@ async function main() {
       if (oldHome === undefined) delete process.env.DSH_HOME
       else process.env.DSH_HOME = oldHome
     }
+  }
+
+
+  // ── M. v0.7 层级树：链接递归发现、二进制读取、断链/孤儿/父索引警告、tree、register ──
+  {
+    const base = path.join(TMP, 'hierarchy')
+    writeFile(path.join(base, 'README.md'), '# 根\n\n- [子](sub/child.md)\n- [二进制](blob.bin)\n- [断链](nope.md)\n\n`sub/ghost.md`\n')
+    writeFile(path.join(base, 'sub', 'child.md'), '# 子\n\n- [孙](deep/grand.md)\n')
+    writeFile(path.join(base, 'sub', 'deep', 'grand.md'), '# 孙\n')
+    writeFile(path.join(base, 'sub', 'orphan', 'README.md'), '# 孤儿 README\n')
+    writeFile(path.join(base, 'loose.md'), '# 松\n')
+    writeBytes(path.join(base, 'blob.bin'), Buffer.from([0x00, 0xff, 0xfe]))
+    const sys = path.join(TMP, 'hierarchy-sys.md')
+    writeFile(sys, '# 系统\n')
+    writeFile(path.join(TMP, 'hierarchy-outside.md'), '# 外部\n')
+    const h = makeHarness({
+      file: sys, dataRoot: base,
+      discovery: {
+        roots: [base],
+        include: ['*.md'],
+        exclude: [],
+        required: cleanRequired({ overview: { path: path.join(base, 'README.md'), layer: 'routing' } }),
+      },
+    })
+    const st = await call(h, '/api/agent-hub/state')
+    const ids = new Set(st.json.documents.map((d) => d.id))
+    check('M1：链接递归发现 sub/child.md', ids.has('sub/child.md'), true)
+    check('M2：链接递归发现孙文档', ids.has('sub/deep/grand.md'), true)
+    check('M3：链接发现二进制文档', st.json.documents.find((d) => d.id === 'blob.bin')?.readable, false)
+    check('M4：父索引缺失告警', errorCodes(st.json.validation.warnings).includes('parent_index_missing'), true)
+    check('M5：孤儿 README 告警', errorCodes(st.json.validation.warnings).includes('orphan_doc'), true)
+    check('M6：Markdown 断链为 error', errorCodes(st.json.validation.errors).includes('broken_ref'), true)
+    check('M7：代码断链不误报 broken_ref', st.json.validation.warnings.some((w) => w.code === 'broken_ref'), false)
+    check('M8：state.hierarchy 汇总', [st.json.hierarchy.total >= 6, st.json.hierarchy.parentIndexMissing >= 1, st.json.hierarchy.orphanDocs >= 1, st.json.hierarchy.brokenRefs >= 1], [true, true, true, true])
+    const tree = await h.tools[0].execute({ action: 'tree', id: 'overview', depth: 4 })
+    check('M9：tree 子树根为 overview', [tree.ok, tree.tree[0].id, tree.tree[0].children.some((c) => c.id === 'sub/child.md')], [true, 'overview', true])
+    const childNode = tree.tree[0].children.find((c) => c.id === 'sub/child.md')
+    check('M10：tree 含孙节点', childNode && childNode.children.some((c) => c.id === 'sub/deep/grand.md'), true)
+    const treeCut = await h.tools[0].execute({ action: 'tree', id: 'overview', depth: 1 })
+    check('M11：tree 深度截断标记', treeCut.truncatedByDepth, true)
+    const treeAll = await h.tools[0].execute({ action: 'tree' })
+    check('M12：默认根含 system', treeAll.tree[0].id, 'system')
+    const rbin = await h.tools[0].execute({ action: 'read', id: 'blob.bin' })
+    check('M13：read 二进制返回元数据', [rbin.ok, rbin.binary, rbin.readable, rbin.content, rbin.kind], [true, true, false, null, 'binary'])
+    const target = path.join(base, 'sub', 'orphan', 'README.md')
+    const reg = await h.tools[0].execute({ action: 'register', path: target })
+    check('M14：register 成功并写父 README', [reg.ok, reg.registered, reg.alreadyRegistered], [true, true, false])
+    check('M15：register 备份存在', fs.existsSync(reg.backupPath), true)
+    const parentText = fs.readFileSync(path.join(base, 'README.md'), 'utf8')
+    check('M16：register 追加链接行', parentText.includes('](sub/orphan/README.md)'), true)
+    const reg2 = await h.tools[0].execute({ action: 'register', path: target })
+    check('M17：重复登记不重复写', [reg2.ok, reg2.alreadyRegistered, (fs.readFileSync(path.join(base, 'README.md'), 'utf8').match(/sub\/orphan\/README\.md\)/g) || []).length], [true, true, 1])
+    const st2 = await call(h, '/api/agent-hub/state')
+    check('M18：登记后孤儿告警消除', errorCodes(st2.json.validation.warnings).includes('orphan_doc'), false)
+    const outReg = await h.tools[0].execute({ action: 'register', path: path.join(TMP, 'hierarchy-outside.md') })
+    check('M19：register 拒绝 roots 外目标', [outReg.ok, outReg.code], [false, 'path_outside_root'])
+    const badParent = await h.tools[0].execute({ action: 'register', path: target, parent: 'sub/child.md' })
+    check('M20：register 父文档须 README/AGENTS', [badParent.ok, badParent.code], [false, 'invalid_parent'])
+    const badCfg = makeHarness({ file: sys, dataRoot: base, discovery: { roots: [base], include: ['*.md'], followMaxDepth: 99, required: cleanRequired({}) } })
+    const sb = await call(badCfg, '/api/agent-hub/state')
+    check('M21：followMaxDepth 越界报 invalid_config', errorCodes(sb.json.validation.errors).includes('invalid_config'), true)
+    check('M22：父索引提及识别 URL 百分号编码', textMentionsPath('见 [Gemini](Gemini%20API%20Key.txt)', path.join(TMP, 'Gemini API Key.txt'), TMP), true)
+  }
+
+  // ── N. v0.8 内置 AgentDocs 模板与一键初始化 ──
+  {
+    const tpl = loadTemplate()
+    const raw = tpl.files.map((f) => f.content).join('\n')
+    const slash = '/'
+    const privatePathHit = /(^|[^A-Za-z])[A-Za-z]:[\\/]/.test(raw) ||
+      new RegExp(slash + '(?:Users|home)' + slash).test(raw) ||
+      raw.includes('\\')
+    check('N1：内置模板含 6 个文档且不含本机私有数据', [
+      tpl.id, tpl.files.length, tpl.files.map((f) => f.name).join(','),
+      privatePathHit,
+    ], [
+      'agent-docs', 6, 'README.md,规则.md,能力.md,参考.md,待办.md,配置变更账.md', false,
+    ])
+    const base = path.join(TMP, 'starter')
+    const hub = path.join(TMP, 'starter-hub')
+    const sys = path.join(TMP, 'starter-sys.md')
+    writeFile(sys, '# 系统\n')
+    const h = makeHarness({
+      file: sys, dataRoot: base, hubDir: hub,
+      discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
+    })
+    const st0 = await call(h, '/api/agent-hub/state')
+    check('N2：state.starter 报告未初始化与空目标', [
+      st0.json.starter.template.id, st0.json.starter.template.version, st0.json.starter.initialized,
+      st0.json.starter.target.relative, st0.json.starter.target.exists,
+    ], ['agent-docs', '1.0.0', false, 'AgentDocs', false])
+    const init = await call(h, '/api/agent-hub/init-docs', {
+      method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
+    })
+    check('N3：初始化接口写入 6 个模板文件', [
+      init.status, init.json.ok, init.json.created.length, init.json.target.relative,
+    ], [200, true, 6, 'AgentDocs'])
+    const targetDir = path.join(base, 'AgentDocs')
+    const readme = fs.readFileSync(path.join(targetDir, 'README.md'), 'utf8')
+    check('N4：模板已渲染日期且无残留占位符', [
+      fs.existsSync(path.join(targetDir, '规则.md')), readme.includes('{{DATE}}'),
+      /\d{4}-\d{2}-\d{2}/.test(readme),
+    ], [true, false, true])
+    const markerFile = path.join(hub, 'state', 'starter.json')
+    const marker = JSON.parse(fs.readFileSync(markerFile, 'utf8'))
+    check('N5：starter 标记落盘并记录目标与文件', [
+      marker.template, marker.version, marker.target, marker.files.length,
+    ], ['agent-docs', '1.0.0', 'AgentDocs', 6])
+    const st1 = await call(h, '/api/agent-hub/state')
+    const ids1 = new Set(st1.json.documents.map((d) => d.id))
+    check('N6：初始化后自动加入根并发现文档', [
+      st1.json.starter.initialized, st1.json.discovery.roots.length >= 1,
+      ids1.has('overview'), ids1.has('AgentDocs/规则.md'),
+    ], [true, true, true, true])
+    check('N7：模板文档层级校验通过', [
+      st1.json.validation.ok, st1.json.validation.errors.length, st1.json.validation.warnings.length,
+    ], [true, 0, 0])
+    const initAgain = await call(h, '/api/agent-hub/init-docs', {
+      method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
+    })
+    check('N8：已有内容的目录拒绝重复初始化', [
+      initAgain.status, initAgain.json.ok, initAgain.json.code,
+      fs.readFileSync(path.join(targetDir, 'README.md'), 'utf8') === readme,
+    ], [409, false, 'target_not_empty', true])
+    const traversal = await call(h, '/api/agent-hub/init-docs', {
+      method: 'POST', headers: saveHeaders(), body: JSON.stringify({ target: '../outside' }),
+    })
+    check('N9：越出 dataRoot 的目标被拒绝', [traversal.status, traversal.json.ok, traversal.json.code], [400, false, 'invalid_target'])
+    const absOutside = await call(h, '/api/agent-hub/init-docs', {
+      method: 'POST', headers: saveHeaders(), body: JSON.stringify({ target: path.join(TMP, 'outside-abs') }),
+    })
+    check('N10：绝对路径越界目标被拒绝', [absOutside.status, absOutside.json.code], [400, 'invalid_target'])
+    const h2 = makeHarness({
+      file: sys, dataRoot: base, hubDir: hub,
+      discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
+    })
+    const st2 = await call(h2, '/api/agent-hub/state')
+    const ids2 = new Set(st2.json.documents.map((d) => d.id))
+    check('N11：重载后由标记自动恢复根与文档', [
+      st2.json.starter.initialized, ids2.has('overview'), ids2.has('AgentDocs/能力.md'),
+      st2.json.validation.ok && st2.json.validation.warnings.length === 0,
+    ], [true, true, true, true])
+    const initOther = await call(h, '/api/agent-hub/init-docs', {
+      method: 'POST', headers: saveHeaders(), body: JSON.stringify({ target: 'AgentDocsSecond' }),
+    })
+    check('N12：可初始化到新空目录且旧标记有备份', [
+      initOther.status, initOther.json.ok, initOther.json.target.relative,
+      Boolean(initOther.json.backupPath) && fs.existsSync(initOther.json.backupPath),
+      fs.existsSync(path.join(base, 'AgentDocsSecond', 'README.md')),
+    ], [200, true, 'AgentDocsSecond', true, true])
+    const baseReadOnly = path.join(TMP, 'starter-ro')
+    const hubReadOnly = path.join(TMP, 'starter-ro-hub')
+    const hRO = makeHarness({
+      file: sys, dataRoot: baseReadOnly, hubDir: hubReadOnly,
+      discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
+    }, { readOnly: true })
+    const roInit = await call(hRO, '/api/agent-hub/init-docs', {
+      method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
+    })
+    check('N13：只读模式拒绝初始化且不创建目录', [
+      roInit.status, roInit.json.ok, roInit.json.code,
+      fs.existsSync(path.join(baseReadOnly, 'AgentDocs')),
+    ], [403, false, 'read_only', false])
+    const baseNonEmpty = path.join(TMP, 'starter-nonempty')
+    const hubNonEmpty = path.join(TMP, 'starter-nonempty-hub')
+    writeFile(path.join(baseNonEmpty, 'AgentDocs', 'keep.md'), '# 已有\n')
+    const hNE = makeHarness({
+      file: sys, dataRoot: baseNonEmpty, hubDir: hubNonEmpty,
+      discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
+    })
+    const neSt = await call(hNE, '/api/agent-hub/state')
+    const neInit = await call(hNE, '/api/agent-hub/init-docs', {
+      method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
+    })
+    check('N14：非空目标在状态中标记且初始化被拒', [
+      neSt.json.starter.target.nonEmpty, neInit.status, neInit.json.code,
+      fs.readFileSync(path.join(baseNonEmpty, 'AgentDocs', 'keep.md'), 'utf8'),
+    ], [true, 409, 'target_not_empty', '# 已有\n'])
+
+    // 显式配置 starter.target 与旧初始化标记不同：配置优先，设置页应可初始化新空目录。
+    const baseSwitch = path.join(TMP, 'starter-switch')
+    const hubSwitch = path.join(TMP, 'starter-switch-hub')
+    const hOld = makeHarness({
+      file: sys, dataRoot: baseSwitch, hubDir: hubSwitch,
+      discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
+    })
+    const oldInit = await call(hOld, '/api/agent-hub/init-docs', {
+      method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
+    })
+    const hNew = makeHarness({
+      file: sys, dataRoot: baseSwitch, hubDir: hubSwitch, starter: { target: 'AgentDocsNew' },
+      discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
+    })
+    const switchSt = await call(hNew, '/api/agent-hub/state')
+    check('N15：显式配置目标优先于旧 marker，且新目标可初始化', [
+      oldInit.status, switchSt.json.starter.configTarget, switchSt.json.starter.target.relative,
+      switchSt.json.starter.targetSource, switchSt.json.starter.initialized,
+      switchSt.json.starter.targetInitialized, switchSt.json.starter.markerTargetDiffers,
+      switchSt.json.starter.target.exists, switchSt.json.starter.target.nonEmpty,
+    ], [200, 'AgentDocsNew', 'AgentDocsNew', 'config', true, false, true, false, false])
+    const switchInit = await call(hNew, '/api/agent-hub/init-docs', {
+      method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
+    })
+    const switchSt2 = await call(hNew, '/api/agent-hub/state')
+    check('N16：改目标后初始化写入新目录并备份旧标记，旧目录保留', [
+      switchInit.status, switchInit.json.ok, switchInit.json.target.relative,
+      Boolean(switchInit.json.backupPath) && fs.existsSync(switchInit.json.backupPath),
+      switchSt2.json.starter.target.relative, switchSt2.json.starter.targetInitialized,
+      switchSt2.json.starter.markerTargetDiffers,
+      fs.existsSync(path.join(baseSwitch, 'AgentDocs', 'README.md')),
+      fs.existsSync(path.join(baseSwitch, 'AgentDocsNew', 'README.md')),
+    ], [200, true, 'AgentDocsNew', true, 'AgentDocsNew', true, false, true, true])
+
+    // 不显式配置 starter.target 时，仍沿用 marker 目标，保证旧初始化目录可继续工作。
+    const hMarkerWins = makeHarness({
+      file: sys, dataRoot: baseSwitch, hubDir: hubSwitch,
+      discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
+    })
+    const markerSt = await call(hMarkerWins, '/api/agent-hub/state')
+    check('N17：未显式配置 target 时 marker 目标生效且与显示目标一致', [
+      markerSt.json.starter.configTargetExplicit, markerSt.json.starter.target.relative,
+      markerSt.json.starter.targetSource, markerSt.json.starter.targetInitialized,
+    ], [false, 'AgentDocsNew', 'marker', true])
+
+    check('N18：路径包含判断区分平台大小写语义', [
+      isInsideDir('/tmp/Data', '/tmp/data/x', { caseInsensitive: false }),
+      isInsideDir('/tmp/Data', '/tmp/data/x', { caseInsensitive: true }),
+      isInsideDir('/tmp/Data', '/tmp/Data2/x', { caseInsensitive: true }),
+      isInsideDir('/tmp/Data', '/tmp/Data/x', { caseInsensitive: false }),
+    ], [false, true, false, true])
   }
 
   const failed = results.filter((r) => !r.ok).length

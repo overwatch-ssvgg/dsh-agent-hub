@@ -8,6 +8,10 @@
   config:
     dataRoot: '<HOME>'
     file: '<HOME>/.dsh/dsh-agent-hub/instructions/user-system.md'
+    # 可选：用内置 AgentDocs 骨架初始化一个空目录（默认布局见 README）
+    # starter:
+    #   target: AgentDocs
+    #   autoDiscover: true
     docs:
       overview: '<HOME>/docs/README.md'
       rules: '<HOME>/docs/rules.md'
@@ -33,6 +37,14 @@
           injectedBy: none
       layerOverrides: {}
       layerRules: []
+      # 沿文档内本地链接递归发现 anything；可关或限深/限数量
+      followLinks: true
+      followMaxDepth: 12
+      followMaxFiles: 2000
+      # 未被自动发现或链接引用、但命中这些通配符的文件报孤儿
+      orphanPatterns:
+        - '**/README.md'
+        - '**/AGENTS.md'
     changeWatch:
       enabled: true
       dataRoot: '<HOME>'

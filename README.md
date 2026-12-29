@@ -1,12 +1,13 @@
 # dsh-agent-hub（Agent Hub）
 
-DeepSeek Harness（DSH）插件：**注入用户系统指令、发现并索引本地文档、提供只读 `doc_route` 工具、在设置页集中管理，并可选监测 DSH 内部变更**。通用版本不包含任何个人路径、个人文档 id 或凭证。
+DeepSeek Harness（DSH）插件：**注入用户系统指令、内置去私人化的 AgentDocs 文档模板并支持一键初始化、把本地文档连成 `system → README/AGENTS → anything` 的层级树、提供 `doc_route` 查询/遍历/读取/校验/登记工具、在设置页集中管理，并可选监测 DSH 内部变更**。通用版本不包含任何个人路径、个人文档 id 或凭证。
 
 ## 功能
 
 - **系统指令注入**（order 20）：把配置的 Markdown 文件作为系统提示词的一段注入；文件默认位于 `hubDir/instructions/user-system.md`（`hubDir` 为 DSH 主目录下的 `dsh-agent-hub/`：`DSH_HOME` 以 `.dsh` 结尾时是 `$DSH_HOME/dsh-agent-hub`，否则是 `$DSH_HOME/.dsh/dsh-agent-hub`）。保存必须由用户在设置页显式点击，写入前自动备份。
-- **文档索引 + 只读 `doc_route`**（order 21）：在 `discovery.roots` 中按 include/exclude 规则发现 Markdown/文本文件，按 layer 与 required 标记生成注册表，并提供只读工具 `doc_route`（`list` / `route` / `read` / `validate`）。正文不进入系统提示，只注入不超过 512 字节的紧凑索引。
-- **设置页**：展示并编辑系统指令、查看只读索引、查看变更感知状态；建议通过「设置 → 插件」打开。
+ - **内置 AgentDocs 模板与初始化**：仓库 `templates/agent-docs/` 提供去私人化的 6 篇文档骨架（`README.md`、`规则.md`、`能力.md`、`参考.md`、`待办.md`、`配置变更账.md`），用 `{{DATE}}` 占位。设置页可一键初始化到 `starter.target`（默认 `dataRoot/AgentDocs`）：只写不存在的目录或空目录，已有内容的目录会被拒绝、不覆盖；路径越出 `dataRoot` 会被拒绝；初始化成功后写入 `hubDir/state/starter.json`，并自动把目标目录加入发现根、在缺少 `overview` 时登记 `overview`（`starter.autoDiscover: false` 可关闭）。
+- **文档树 + `doc_route`**（order 21）：在 `discovery.roots` 中按 include/exclude 发现索引入口，再从 `system` 出发沿 required、AGENTS.md 与文档内的本地链接递归发现 `anything`（最多 `followMaxFiles` 篇、`followMaxDepth` 层）；无链接父级的条目按最近祖先 README/AGENTS 的目录归属并核对是否被索引提及。`doc_route` 支持 `list` / `route` / `tree` / `read` / `validate` / `register`：读取文本返回正文、二进制只返回元数据；`register` 是唯一写操作（向父 README/AGENTS 追加缺失索引行，先备份、保留编码/换行、原子写入）；`validate` 统一校验入口缺失、编码、归属、重复 id/路径/别名、系统段哈希、Markdown 断链、孤儿文件、父索引漏登记与无父级文档。正文不进入系统提示，只注入不超过 512 字节的紧凑索引。
+- **设置页**：展示并编辑系统指令、查看模板状态并一键初始化 AgentDocs、查看只读索引、查看变更感知状态；建议通过「设置 → 插件」打开。
 - **变更感知（可选，默认关闭）**：对配置的 `groups` 文件与 `deps` 依赖做指纹比对，把未对账变更记入 `changes.jsonl` 与 `recent-changes.md`；启用时额外注入紧凑提示段（order 22）。
 - **发布元数据**：中英文 plugin 元数据（`locale/en.json`、`locale/zh.json`）与 `icon.svg`；插件详情页的「概述」回退使用本 README 的文字说明，不提供单图 detail 文档。
 
@@ -36,7 +37,21 @@ DeepSeek Harness（DSH）插件：**注入用户系统指令、发现并索引�
 - 数据根（`dataRoot` 默认值）为 DSH 根目录：`DSH_HOME` 以 `.dsh` 结尾时为它的父目录，否则为 `DSH_HOME` 本身。中枢数据目录 `hubDir` 默认位于 DSH 主目录（`DSH_HOME` 以 `.dsh` 结尾时即 `DSH_HOME`，否则为 `$DSH_HOME/.dsh`）下的 `dsh-agent-hub/`；`DSH_HOME` 缺省为 `~/.dsh`。
 - 指令文件默认为 `hubDir/instructions/user-system.md`；缺失时给出空内容，不崩溃。
 - `docs` 为空，`discovery.roots` 为空，`discovery.required` 只保留 `system`（指向指令文件），不扫描任何其他目录。
+- `starter.target` 默认为 `AgentDocs`（相对 `dataRoot`），`starter.autoDiscover` 默认 `true`；插件不会自动写模板，只有用户在设置页点击初始化或调用接口才会创建文件。
 - `changeWatch.enabled` 默认 `false`：不创建 watcher、不注入第 22 段。
+
+## 内置 AgentDocs 模板与初始化
+
+模板文件位于包内 `templates/agent-docs/`（`template.json` 列出 6 个文件），随 Git 仓库与 npm 包一起发布；初始化时只复制模板正文到用户数据目录，本机真实文档不会进入仓库。
+
+使用方式：
+
+1. 打开「设置 → 插件 → Agent Hub」，在「AgentDocs 模板与初始化」卡片查看模板版本、目标目录与状态。
+2. 确认目标目录不存在或为空，点击「初始化 AgentDocs 模板」；也可调用 `POST /api/agent-hub/init-docs`（JSON body 可省或 `{ "target": "AgentDocs" }`）。
+3. 初始化成功后目标目录自动成为文档根，缺少 `overview` 时自动登记 `target/README.md` 为 `overview`；刷新状态即可看到文档树与校验结果。
+4. 若希望改用其他目录：设置 `starter.target` 为 `dataRoot` 内的另一个子目录（不能等于 `dataRoot`），或通过对接口传入 `target`；已有内容的目标会被拒绝（HTTP 409）。显式配置的 `starter.target` 优先于旧初始化标记：设置页会显示并初始化新目标，旧标记在初始化成功后自动备份；未显式配置时继续沿用标记目标。
+
+注意：初始化只向空目录/新目录写入，不覆盖已有文件；路径必须落在 `dataRoot` 内。标记写入 `hubDir/state/starter.json`，覆盖旧标记前备份到 `hubDir/backups/starter/`。
 
 ## 个人配置：同 id 覆盖行
 
@@ -84,9 +99,15 @@ DeepSeek Harness（DSH）插件：**注入用户系统指令、发现并索引�
 | `hubDir` | DSH 主目录下的 `dsh-agent-hub` | 中枢数据目录（指令、状态、备份都在这下面；DSH 主目录：`DSH_HOME` 以 `.dsh` 结尾时为它本身，否则为 `$DSH_HOME/.dsh`）。 |
 | `file` | `hubDir/instructions/user-system.md` | 注入的系统指令文件；必须存在或可创建于已存在目录。 |
 | `docs` | `{}` | 兼容的旧式文档映射：`id -> 绝对/相对路径`。仍会合并进注册表；id 若与 `required` 同名则覆盖其路径。 |
+| `starter.target` | `AgentDocs` | 内置模板初始化的目标子目录（相对 `dataRoot`；必须位于 `dataRoot` 内且不能等于 `dataRoot`；绝对路径也可，但同样受约束）。 |
+| `starter.autoDiscover` | `true` | 初始化后是否自动把目标目录加入 `discovery.roots` 并登记缺失的 `overview`；`starter.json` 标记存在时生效。 |
 | `discovery.roots` | `[]` | 扫描根目录数组（字符串，目录必须存在；相对 `dataRoot`）。 |
 | `discovery.include` | `["**/README.md","**/AGENTS.md"]` | 通配规则数组（`*`、`?`，相对 `dataRoot` 的 posix 路径匹配）。 |
 | `discovery.exclude` | 通用目录名 | 排除的目录名/路径片段（如 `node_modules`、`.git`、`dist`、`build`、`cache`、`缓存` 等）。 |
+| `discovery.followLinks` | `true` | 是否从索引/文本中的本地引用递归发现链接目标（anything）。 |
+| `discovery.followMaxDepth` | `12` | 链接发现最大层级（0–64）。 |
+| `discovery.followMaxFiles` | `2000` | 链接发现新增条目上限（1–10000）。 |
+| `discovery.orphanPatterns` | `["**/README.md","**/AGENTS.md"]` | 未进入注册表但命中这些通配符的文件报 `orphan_doc`。 |
 | `discovery.required` | `{ system }` | 必选文档描述符映射；值为 `null`/`false` 可移除某个默认项。 |
 | `discovery.layerOverrides` | `{}` | `文件相对路径 -> layer`，强制覆盖分类。 |
 | `discovery.layerRules` | `[]` | 有序规则 `[{ pattern, layer }]`，按首个命中分类；未命中为 `routing`。 |
@@ -146,26 +167,28 @@ node scripts/collect-baseline.mjs --json
 
 | 接口/工具 | 说明 |
 | --- | --- |
-| `doc_route` 工具 | 只读查询文档注册表：`action: list|route|read|validate`，可选 `id`、`query`。 |
+| `doc_route` 工具 | 文档树查询：`action: list|route|tree|read|validate|register`；可选 `id`、`query`、`depth`、`limit`、`path`、`parent`、`title`。除 `register` 外均只读。 |
 | `GET /api/agent-hub/state` | 匿名只读状态（用于体检探活与设置页）。 |
 | `GET /api/agent-hub/content` | 需登录；读取固定指令文件内容与状态。 |
 | `POST /api/agent-hub/save` | 需登录 + loopback Host + 同源 + 严格 JSON；保存系统指令并自动备份。 |
+| `POST /api/agent-hub/init-docs` | 需登录 + loopback Host/Peer + 同源 + 严格 JSON；初始化内置 AgentDocs 模板到空目录/新目录；只读模式拒绝；成功返回 created/target/marker/starter。 |
 
 ## 数据与隐私
 
-- 运行数据位于 `hubDir/`（DSH 主目录下的 `dsh-agent-hub/`：`DSH_HOME` 以 `.dsh` 结尾时是 `$DSH_HOME/dsh-agent-hub`，否则是 `$DSH_HOME/.dsh/dsh-agent-hub`）：`instructions/`（指令文件、`user-system.state.json`、`backups/`）与 `state/`（`state.json`、`changes.jsonl`、`recent-changes.md`、`watch-state.json`）。
+- 运行数据位于 `hubDir/`（DSH 主目录下的 `dsh-agent-hub/`：`DSH_HOME` 以 `.dsh` 结尾时是 `$DSH_HOME/dsh-agent-hub`，否则是 `$DSH_HOME/.dsh/dsh-agent-hub`）：`instructions/`（指令文件、`user-system.state.json`、`backups/`）、`state/`（`state.json`、`changes.jsonl`、`recent-changes.md`、`watch-state.json`、`starter.json`）与 `backups/starter/`（旧初始化标记备份）。
 - 不读取或保存凭证；不内置任何个人文档路径；仓库发布包不包含运行数据。
-- 只扫描 `discovery.roots` 下的目录，只跟踪 `changeWatch.groups` 列出的文件；不向外部网络发送内容。
+- 只扫描 `discovery.roots` 下的目录，只跟踪 `changeWatch.groups` 列出的文件；不向外部网络发送内容。`register` 只会在 `discovery.roots` 内的父 README/AGENTS 末尾追加一行链接，写前备份到 `hubDir/backups/docs/`。`init-docs` 只写入 `dataRoot` 内的空/新目录，拒绝覆盖非空目录，不读取或上传文档内容。
 - 系统指令只有显式调用保存接口/设置页保存才会改写文件。
 
 ## 开发与自测
 
 - 运行环境：DSH 自带 Node（建议 Node 22+）。
 - 自测命令：`node scripts/selftest.mjs`（默认全部用例，全部在临时目录运行，不依赖本机个人路径）。
+- 发布前检查：`npm run preflight`（即 `node scripts/release-check.mjs`）扫描仓库文本中的盘符绝对路径与 POSIX 用户目录路径；可设置环境变量 `AGENT_HUB_PRIVATE_PATTERNS=词1,词2` 追加本地私人词表（仅本地使用，不写入仓库）。
 - 配置校验：`node scripts/selftest.mjs --validate`；也支持 `--patch <file>` 校验某个 profile 里的覆盖行。校验读取 YAML 时会从 DSH profile 的 `node_modules` 寻找 `yaml`/`js-yaml`。
-- 包内主要文件：`index.js`（插件主体与发现/必选校验/路由/设置 API）、`change-watch.js`（通用变更感知核心）、`client.js`（设置页前端）、`scripts/selftest.mjs`、`scripts/collect-baseline.mjs`。
+- 包内主要文件：`index.js`（插件主体与发现/层级/校验/路由/设置 API）、`starter.js`（内置模板读取、安全初始化与标记发现）、`hierarchy.js`（本地引用解析与路径探针）、`change-watch.js`（通用变更感知核心）、`client.js`（设置页前端）、`templates/agent-docs/`（通用模板）、`scripts/selftest.mjs`、`scripts/collect-baseline.mjs`、`scripts/release-check.mjs`。
 
 ## 许可与版本
 
 - License: MIT（见 `LICENSE`）。
-- 版本与变更记录见 `CHANGELOG.md`；当前为 v0.6.0（通用化版本）。
+- 版本与变更记录见 `CHANGELOG.md`；当前为 v0.8.0（内置 AgentDocs 模板与初始化）。

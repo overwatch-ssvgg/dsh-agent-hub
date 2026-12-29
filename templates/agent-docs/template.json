@@ -1,0 +1,14 @@
+{
+  "id": "agent-docs",
+  "name": "AgentDocs",
+  "version": "1.0.0",
+  "description": "通用的 Agent 文档体系骨架：路由、规则、能力、参考、待办与配置变更账。",
+  "files": [
+    "README.md",
+    "规则.md",
+    "能力.md",
+    "参考.md",
+    "待办.md",
+    "配置变更账.md"
+  ]
+}

@@ -170,6 +170,8 @@ window.__ModuleLoader__.load({
       const [docQuery, setDocQuery] = React.useState("");
       const [docLayer, setDocLayer] = React.useState("");
       const [scanBusy, setScanBusy] = React.useState(false);
+      const [starterBusy, setStarterBusy] = React.useState(false);
+      const [starterMsg, setStarterMsg] = React.useState(null);
 
       const loadAll = React.useCallback(async (keepMsg) => {
         if (!keepMsg) setMsg(null);
@@ -273,6 +275,34 @@ window.__ModuleLoader__.load({
         loadAll();
       }, [busy, loadAll]);
 
+      const onInitDocs = React.useCallback(async () => {
+        if (starterBusy || !state || !state.starter) return;
+        setStarterBusy(true);
+        setStarterMsg(null);
+        try {
+          const target = state.starter.target && state.starter.target.relative
+            ? state.starter.target.relative
+            : state.starter.configTarget;
+          const r = await fetchJson("/api/agent-hub/init-docs", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ target }),
+          });
+          if (!r.ok || !r.data || r.data.ok !== true) {
+            setStarterMsg({ kind: "err", text: "初始化失败：" + errorText(r.status, r.data) });
+            return;
+          }
+          const created = Array.isArray(r.data.created) ? r.data.created.length : 0;
+          const where = r.data.target && r.data.target.relative ? r.data.target.relative : "";
+          setStarterMsg({ kind: "ok", text: "已初始化 " + created + " 个文件 → " + where + "（模板 " + (r.data.template ? r.data.template.name + " " + r.data.template.version : "") + "）" });
+          await refreshState();
+        } catch (e) {
+          setStarterMsg({ kind: "err", text: "网络错误：" + String((e && e.message) || e) });
+        } finally {
+          setStarterBusy(false);
+        }
+      }, [starterBusy, state, refreshState]);
+
       const editorBytes = bytesOf(content);
       const editorOver = editorBytes > MAX_BYTES;
       const dirty = content !== savedContent;
@@ -284,9 +314,17 @@ window.__ModuleLoader__.load({
       const errors = validation && Array.isArray(validation.errors) ? validation.errors : [];
       const warnings = validation && Array.isArray(validation.warnings) ? validation.warnings : [];
       const discovery = state && state.discovery && typeof state.discovery === "object" ? state.discovery : null;
+      const hierarchy = state && state.hierarchy && typeof state.hierarchy === "object" ? state.hierarchy : null;
       const counts = discovery && discovery.countsByLayer && typeof discovery.countsByLayer === "object" ? discovery.countsByLayer : null;
       const toolInfo = state && state.tool && typeof state.tool === "object" ? state.tool : null;
       const changeWatch = state && state.changeWatch && typeof state.changeWatch === "object" ? state.changeWatch : null;
+      const starter = state && state.starter && typeof state.starter === "object" ? state.starter : null;
+      const starterTpl = starter && starter.template && typeof starter.template === "object" ? starter.template : null;
+      const starterTarget = starter && starter.target && typeof starter.target === "object" ? starter.target : null;
+      const starterTargetInitialized = Boolean(starter && starter.targetInitialized);
+      const starterTargetUsable = Boolean(starterTarget && !starterTarget.error &&
+        (!starterTarget.exists || (starterTarget.directory && !starterTarget.nonEmpty)));
+      const canInitDocs = Boolean(starter && starterTpl && starterTarget && starterTargetUsable && !starterBusy);
       const cwStatus = changeWatch ? String(changeWatch.status || "error") : "disabled";
       const cwBadgeClass =
         cwStatus === "clean"
@@ -334,7 +372,7 @@ window.__ModuleLoader__.load({
         h(
           "p",
           { className: "dah-desc" },
-          "Agent Hub 集中管理三块：系统指令（可编辑）、文档索引（只读）、变更感知（只读）。系统提示词第 " +
+          "Agent Hub 集中管理四块：系统指令（可编辑）、AgentDocs 模板初始化（写入模板）、文档索引（只读）、变更感知（只读）。系统提示词第 " +
             (stateSection ? stateSection.order : 20) + " 段来自 user-system.md；只有点击「保存」才写盘，不自动保存，保存后下一轮生效。",
         ),
         msg ? h("div", { className: msgClass, role: "status" }, msg.text) : null,
@@ -388,12 +426,107 @@ window.__ModuleLoader__.load({
         h(
           "div",
           { className: "dah-section" },
-          h("h3", { className: "dah-title" }, "文档索引（只读）"),
+          h("h3", { className: "dah-title" }, "AgentDocs 模板与初始化"),
           h(
             "p",
             { className: "dah-desc" },
-            "文档正文不进入系统提示，由 Agent 通过只读工具 " + (toolInfo && toolInfo.name ? toolInfo.name : "doc_route") +
-  " 按需读取；此区只读，不提供文档编辑，也不能修改 README / 规则 / 能力 / AGENTS.md。",
+            "AgentDocs 模板随插件内置，用于在数据根目录下生成文档骨架（README、规则、能力、参考、待办、配置变更账）。只写入空目录或新目录；已有内容的目录会被拒绝，不覆盖真实文档。",
+          ),
+          !starter
+            ? h("p", { className: "dah-desc" }, "模板状态不可用（插件可能尚未加载新版或状态读取失败）。")
+            : h(
+                React.Fragment,
+                null,
+                h(
+                  "div",
+                  { className: "dah-bar" },
+                  starter.initialized && starterTargetInitialized
+                    ? h("span", { className: "dah-badge dah-badge-ok" }, "已初始化")
+                    : starter.initialized
+                      ? h("span", { className: "dah-badge dah-badge-neutral" }, "当前目标未初始化")
+                      : h("span", { className: "dah-badge dah-badge-neutral" }, "未初始化"),
+                  h("span", { className: "dah-desc" },
+                    starterTpl
+                      ? "模板：" + starterTpl.name + " " + starterTpl.version + "（" + starterTpl.fileCount + " 个文件）"
+                      : "模板不可用" + (starter.templateError ? "：" + starter.templateError : "")),
+                ),
+                starterTpl && starterTpl.files
+                  ? h("div", { className: "dah-desc" }, "模板文件：" + starterTpl.files.join("、"))
+                  : null,
+                h(
+                  "div",
+                  { className: "dah-grid" },
+                  h(InfoRow, { label: "目标目录" },
+                    starterTarget
+                      ? h("span", { className: "dah-mono", title: starterTarget.path }, starterTarget.relative || starterTarget.path)
+                      : "—"),
+                  h(InfoRow, { label: "目录状态" },
+                    !starterTarget
+                      ? "—"
+                      : starterTarget.error
+                        ? h("span", { className: "dah-err" }, starterTarget.error)
+                        : !starterTarget.exists
+                          ? h("span", { className: "dah-ok" }, "尚未创建，可初始化")
+                          : !starterTarget.directory
+                            ? h("span", { className: "dah-err" }, "已存在但不是目录")
+                            : starterTarget.nonEmpty
+                              ? h("span", { className: "dah-warn" }, "已有 " + starterTarget.entryCount + " 项内容，不会覆盖")
+                              : h("span", { className: "dah-ok" }, "空目录，可初始化")),
+                  h(InfoRow, { label: "自动发现" }, starter.autoDiscover ? "已开启（初始化后自动加入文档根）" : "已关闭，需在 discovery.roots 中手动加入"),
+                  h(InfoRow, { label: "上次初始化目标" },
+                    starter.markerTarget && starter.markerTarget.relative
+                      ? h("span", { className: "dah-mono" }, starter.markerTarget.relative)
+                      : "—"),
+                  h(InfoRow, { label: "初始化时间" }, starter.marker && starter.marker.initializedAt ? formatIso(starter.marker.initializedAt) : "—"),
+                ),
+                starter.markerError
+                  ? h("div", { className: "dah-msg dah-msg-warn" }, "初始化标记异常：" + starter.markerError)
+                  : null,
+                !starterTargetUsable
+                  ? starter.markerTargetDiffers
+                    ? h("p", { className: "dah-desc" },
+                        "上次初始化目标为 " + starter.markerTarget.relative + "；当前配置目标 " +
+                          (starterTarget && (starterTarget.relative || starterTarget.path) || "—") +
+                          " 已有内容或不可写入，不会覆盖。请改用一个空的 starter.target，或直接调用 init-docs 指定新目录。")
+                    : starter.initialized
+                      ? h("p", { className: "dah-desc" },
+                          "已完成初始化。目标目录已有内容或不可写入，不会重复写入；如需另一份骨架，请先在插件配置 starter.target 指定新的空目录。")
+                      : null
+                  : starter.markerTargetDiffers
+                    ? h("p", { className: "dah-desc" },
+                        "配置已指定新的目标目录 " + (starterTarget.relative || starterTarget.path) +
+                          "（上次初始化在 " + starter.markerTarget.relative + "）；点击初始化会写入新目录并自动备份旧标记。")
+                    : starter.initialized
+                      ? h("p", { className: "dah-desc" },
+                          "标记目标为空或缺失，可重新初始化（旧标记会自动备份）。")
+                      : null,
+                starterTargetUsable
+                  ? h(
+                      "div",
+                      { className: "dah-bar" },
+                      h("button", {
+                        type: "button",
+                        className: "dah-btn dah-btn-primary",
+                        disabled: !canInitDocs,
+                        onClick: onInitDocs,
+                      }, starterBusy ? "初始化中…" : "初始化 AgentDocs 模板"),
+                      !starterTpl ? h("span", { className: "dah-warn" }, "内置模板不可用，无法初始化") : null,
+                    )
+                  : null,
+                starterMsg
+                  ? h("div", { className: starterMsg.kind === "ok" ? "dah-msg dah-msg-ok" : "dah-msg dah-msg-err", role: "status" }, starterMsg.text)
+                  : null,
+              ),
+        ),
+        h(
+          "div",
+          { className: "dah-section" },
+          h("h3", { className: "dah-title" }, "文档索引与层级（只读）"),
+          h(
+            "p",
+            { className: "dah-desc" },
+            "文档正文不进入系统提示，由 Agent 通过工具 " + (toolInfo && toolInfo.name ? toolInfo.name : "doc_route") +
+  " 按 system → README/AGENTS → anything 的层级按需查询（list/route/tree/read/validate，登记用 register）；此区只读，不提供文档编辑。",
           ),
           stateErr ? h("div", { className: "dah-msg dah-msg-err" }, "文档状态读取失败：" + stateErr) : null,
           toolInfo
@@ -431,6 +564,15 @@ window.__ModuleLoader__.load({
                 { className: "dah-desc" },
                 "扫描：" + formatIso(discovery.scannedAt) + " · 耗时 " + discovery.durationMs + " ms · 共 " +
                   discovery.total + " 篇 · 根目录 " + (Array.isArray(discovery.roots) ? discovery.roots.length : 0) + " 个",
+              )
+            : null,
+          hierarchy
+            ? h(
+                "div",
+                { className: "dah-desc" },
+                "文档树：共 " + hierarchy.total + " 篇 · 父子链接 " + hierarchy.linkEdges + " 条 · 目录归属 " +
+                  hierarchy.containmentEdges + " 条 · 最大深度 " + hierarchy.maxDepth + " · 断链 " + hierarchy.brokenRefs +
+                  " · 父索引漏登记 " + hierarchy.parentIndexMissing + " · 孤儿 " + hierarchy.orphanDocs + " · 无父级 " + hierarchy.unlinked,
               )
             : null,
           counts
