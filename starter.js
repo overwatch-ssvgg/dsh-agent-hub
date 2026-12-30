@@ -1,6 +1,7 @@
 /**
- * AgentDocs 内置模板：读取、初始化与 starter 标记处理。
- * 所有写入目标必须位于 dataRoot 内；已有内容的目录默认拒绝覆盖。
+ * 内置模板：AgentDocs 文档骨架与用户指令骨架的读取、安全初始化与 starter 标记处理。
+ * AgentDocs 的所有写入目标必须位于 dataRoot 内；已有内容的目录默认拒绝覆盖。
+ * 指令骨架只写入缺失的 user-system.md / AGENTS.md，已有文件跳过不覆盖。
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -11,6 +12,8 @@ export const TEMPLATE_ID = 'agent-docs'
 export const DEFAULT_TARGET = 'AgentDocs'
 export const STARTER_MARKER_FILENAME = 'starter.json'
 export const TEMPLATE_DIR = fileURLToPath(new URL('./templates/agent-docs/', import.meta.url))
+export const INSTRUCTIONS_TEMPLATE_ID = 'agent-guide-instructions'
+export const INSTRUCTIONS_TEMPLATE_DIR = fileURLToPath(new URL('./templates/instructions/', import.meta.url))
 
 const DEFAULT_DATE = 'YYYY-MM-DD'
 const errMsg = (err) => String((err && err.message) || err)
@@ -324,7 +327,7 @@ export function applyStarterMarkerToDiscovery(discovery, { dataRoot, hubDir, aut
     discovery.required.overview = {
       path: path.join(targetInfo.targetAbs, 'README.md'),
       layer: 'routing',
-      owner: 'dsh-agent-hub',
+      owner: 'dsh-agent-guide',
       injectedBy: 'none',
       aliases: [],
       injected: false,
@@ -387,4 +390,76 @@ export function buildStarterSnapshot({ dataRoot, hubDir, starterConfig, template
     marker: read.marker,
     markerError: read.error || markerTargetError,
   }
+}
+/** 指令骨架目标：user-system 写入配置的 filePath，AGENTS 写入 DSH 主目录下的 AGENTS.md。只写缺失文件，已有文件跳过不覆盖。 */
+export function initializeInstructionsFromTemplate({ filePath, dshHome, templateDir = INSTRUCTIONS_TEMPLATE_DIR, now = new Date() }) {
+  if (typeof filePath !== 'string' || filePath.trim() === '' || typeof dshHome !== 'string' || dshHome.trim() === '') {
+    return { ok: false, code: 'invalid_target', error: '缺少指令文件路径或 DSH 主目录' }
+  }
+  let template
+  try { template = loadTemplate(templateDir) } catch (err) {
+    return { ok: false, code: err.code || 'template_error', error: errMsg(err) }
+  }
+  const destinations = {
+    'user-system.md': path.resolve(filePath),
+    'AGENTS.md': path.resolve(dshHome, 'AGENTS.md'),
+  }
+  const created = []
+  const skipped = []
+  const files = []
+  for (const file of template.files) {
+    const dest = destinations[file.name]
+    if (!dest) return { ok: false, code: 'template_error', error: '未知的指令模板文件：' + file.name, created, skipped, files }
+    const item = { name: file.name, path: toForward(dest), exists: fs.existsSync(dest) }
+    if (item.exists) {
+      item.status = 'skipped'
+      skipped.push(file.name)
+      files.push(item)
+      continue
+    }
+    try {
+      fs.mkdirSync(path.dirname(dest), { recursive: true })
+      fs.writeFileSync(dest, renderTemplate(file.content, now), { encoding: 'utf8', flag: 'wx' })
+      item.status = 'created'
+      item.exists = true
+      created.push(file.name)
+    } catch (err) {
+      if (err && err.code === 'EEXIST') {
+        item.status = 'skipped'
+        item.exists = true
+        skipped.push(file.name)
+      } else {
+        return { ok: false, code: 'write_failed', error: errMsg(err), created, skipped, files }
+      }
+    }
+    files.push(item)
+  }
+  return {
+    ok: true,
+    template: { id: template.id, name: template.name, version: template.version },
+    created, skipped, files,
+  }
+}
+
+/** 设置页用的指令骨架状态：模板信息、两个目标路径与存在性。 */
+export function buildInstructionsSnapshot({ dataRoot, filePath, dshHome, templateDir = INSTRUCTIONS_TEMPLATE_DIR }) {
+  let template = null
+  let templateError = null
+  try { template = templateSummary(loadTemplate(templateDir)) } catch (err) { templateError = errMsg(err) }
+  const targets = []
+  const addTarget = (role, name, abs) => {
+    const absNorm = path.resolve(abs)
+    let relative = toForward(absNorm)
+    if (typeof dataRoot === 'string' && dataRoot !== '' && isInsideDir(path.resolve(dataRoot), absNorm)) {
+      const rel = path.relative(path.resolve(dataRoot), absNorm)
+      if (rel !== '') relative = toForward(rel)
+    }
+    let exists = false
+    try { exists = fs.existsSync(absNorm) } catch { exists = false }
+    targets.push({ role, name, path: toForward(absNorm), relative, exists })
+  }
+  if (typeof filePath === 'string' && filePath !== '') addTarget('user-system', 'user-system.md', filePath)
+  if (typeof dshHome === 'string' && dshHome !== '') addTarget('agents-global', 'AGENTS.md', path.join(dshHome, 'AGENTS.md'))
+  const missing = targets.filter((t) => !t.exists).length
+  return { template, templateError, targets, missing, initialized: targets.length > 0 && missing === 0 }
 }

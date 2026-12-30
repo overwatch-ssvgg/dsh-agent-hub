@@ -1,5 +1,5 @@
 /**
- * dsh-agent-hub 离线自检。
+ * dsh-agent-guide 离线自检。
  * 全部使用假 ctx + 临时目录/临时文件，不写入真实 user-system.md。
  */
 import fs from 'node:fs'
@@ -10,13 +10,13 @@ import { Readable } from 'node:stream'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { apply, inject, name, buildDocIndexText, safeBuildDocIndexText, DOC_INDEX_FALLBACK } from '../index.js'
 import { textMentionsPath } from '../hierarchy.js'
-import { isInsideDir, loadTemplate } from '../starter.js'
+import { isInsideDir, loadTemplate, INSTRUCTIONS_TEMPLATE_DIR } from '../starter.js'
 import {
   collectFingerprints, diffFingerprints, checkForChanges, createChangeWatcher,
   markReconciled, parseSince, readLedger, resolvePaths,
 } from '../change-watch.js'
 
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-agent-hub-selftest-'))
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-agent-guide-selftest-'))
 const MAX_BYTES = 12 * 1024
 const SAVE_HOST = '127.0.0.1:59518'
 const SAVE_ORIGIN = 'http://127.0.0.1:59518'
@@ -114,9 +114,9 @@ function makeHarness(config, options = {}) {
       })
     },
   }
-  if (options.readOnly) ctx.__dshAgentHubReadOnly = true
+  if (options.readOnly) ctx.__dshAgentGuideReadOnly = true
   // 变更感知会扫描真实的 真实数据目录；离线自测默认关闭，专项用例直接调共享模块。
-  if (options.changeWatch !== true) ctx.__dshAgentHubDisableChangeWatch = true
+  if (options.changeWatch !== true) ctx.__dshAgentGuideDisableChangeWatch = true
   let actualConfig = config
   // 旧夹具只测 file/docs 兼容：不给 discovery 时补一个空发现配置，避免扫描真实目录。
   if (!options.rawConfig && config && config.discovery === undefined) {
@@ -188,23 +188,23 @@ async function main() {
     const file = path.join(dir, 'user-system.md')
     const harness = makeHarness({ file })
 
-    check('导出 name', name, 'dsh-agent-hub')
+    check('导出 name', name, 'dsh-agent-guide')
     check('导出 inject', inject, ['systemPrompt', 'webServer'])
     check('默认注册 2 个系统段（变更感知关闭）', harness.sections.length, 2)
     const section = harness.sections[0]
-    check('段名', section.name, 'dsh-agent-hub:instructions')
+    check('段名', section.name, 'dsh-agent-guide:instructions')
     check('段 order', section.order, 20)
     check('段 interpolate=false', section.interpolate, false)
     check('段 replacement 保留', section.replacement, '（用户系统级指令已更新，以下为准）')
-    check('第 2 段是文档索引段', harness.sections[1].name, 'dsh-agent-hub:doc-index')
+    check('第 2 段是文档索引段', harness.sections[1].name, 'dsh-agent-guide:doc-index')
     check('索引段 order=21', harness.sections[1].order, 21)
     check('索引段 interpolate=false', harness.sections[1].interpolate, false)
     check('默认没有变更感知段', harness.sections.length, 2)
-    check('state 路由 auth', harness.routes.get('/api/agent-hub/state').auth, 'anonymous')
-    check('content 路由 auth', harness.routes.get('/api/agent-hub/content').auth, 'required')
-    check('save 路由 auth', harness.routes.get('/api/agent-hub/save').auth, 'required')
+    check('state 路由 auth', harness.routes.get('/api/agent-guide/state').auth, 'anonymous')
+    check('content 路由 auth', harness.routes.get('/api/agent-guide/content').auth, 'required')
+    check('save 路由 auth', harness.routes.get('/api/agent-guide/save').auth, 'required')
 
-    const st = await call(harness, '/api/agent-hub/state')
+    const st = await call(harness, '/api/agent-guide/state')
     check('state 200', st.status, 200)
     check('旧 config.file 生效', st.json.file.path, file)
     check('缺文件 exists=false', st.json.file.exists, false)
@@ -213,12 +213,12 @@ async function main() {
     check('缺文件 evaluatedAt=null', st.json.evaluatedAt, null)
     check('默认 docs 数量 0', st.json.docs.length, 0)
     check('默认 docs 为 []', st.json.docs, [])
-    check('缺文件 section.name', st.json.section.name, 'dsh-agent-hub:instructions')
+    check('缺文件 section.name', st.json.section.name, 'dsh-agent-guide:instructions')
     check('缺文件 section.present=false', st.json.section.present, false)
     check('缺文件 section.order', st.json.section.order, 20)
     check('缺文件 section 文本 sha 为空串哈希', st.json.section.sha256, sha(''))
 
-    const ct = await call(harness, '/api/agent-hub/content')
+    const ct = await call(harness, '/api/agent-guide/content')
     check('缺文件 content 200', ct.status, 200)
     check('缺文件 content exists=false', ct.json.exists, false)
     check('缺文件 content 空串', ct.json.content, '')
@@ -227,7 +227,7 @@ async function main() {
     check('缺文件 content error', ct.json.error, 'FILE_NOT_FOUND')
 
     // 缺文件时 baseSha=sha('') 允许新建，Localhost Host 也属于回环
-    const created = await call(harness, '/api/agent-hub/save', {
+    const created = await call(harness, '/api/agent-guide/save', {
       method: 'POST',
       headers: { host: 'localhost:59518', origin: 'http://localhost:59518', 'content-type': 'application/json' },
       body: JSON.stringify({ content: '\uFEFF# 新指令\r\n', baseSha: sha('') }),
@@ -239,7 +239,7 @@ async function main() {
     check('新建无备份 backupPath=null', created.json.backupPath, null)
     check('新建文件内容归一化', fs.readFileSync(file, 'utf8'), '# 新指令')
 
-    const st2 = await call(harness, '/api/agent-hub/state')
+    const st2 = await call(harness, '/api/agent-guide/state')
     check('新建后 exists=true', st2.json.file.exists, true)
     check('新建后 match=true', st2.json.match, true)
     check('新建后 bytes', st2.json.file.bytes, Buffer.byteLength('# 新指令', 'utf8'))
@@ -253,14 +253,14 @@ async function main() {
     const diskState = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
     check('state 文件 evaluatedAt 存在', typeof diskState.evaluatedAt, 'string')
     check('state 文件 source=assembly', diskState.source, 'assembly')
-    check('state 文件 section 名', diskState.section, 'dsh-agent-hub:instructions')
+    check('state 文件 section 名', diskState.section, 'dsh-agent-guide:instructions')
     check('state 文件 order=20', diskState.order, 20)
     check('state 文件 sha 与注入一致', diskState.sha256, sha('# 新指令'))
     check('state 文件保留 dshVersion 字段', Object.prototype.hasOwnProperty.call(diskState, 'dshVersion'), true)
     check('state 文件保留 webUrl 字段', Object.prototype.hasOwnProperty.call(diskState, 'webUrl'), true)
 
     // content 只允许 GET
-    const contentPost = await call(harness, '/api/agent-hub/content', {
+    const contentPost = await call(harness, '/api/agent-guide/content', {
       method: 'POST',
       headers: saveHeaders(),
       body: '{}',
@@ -274,7 +274,7 @@ async function main() {
     const h = makeHarness({}, { rawConfig: true })
     check('空配置注册 2 段', h.sections.length, 2)
     check('空配置无 order 22 段', h.sections.some((s) => s.order === 22), false)
-    const st = await call(h, '/api/agent-hub/state')
+    const st = await call(h, '/api/agent-guide/state')
     check('空配置 docs=[]', st.json.docs, [])
     check('空配置仅 system 为 required', st.json.documents.filter((d) => d.required).map((d) => d.id), ['system'])
     check('空配置 changeWatch 关闭', [st.json.changeWatch.enabled, st.json.changeWatch.status], [false, 'disabled'])
@@ -289,7 +289,7 @@ async function main() {
     const norm = '# 标题\n\n正文'
 
     check('BOM/CRLF 归一化注入', harness.sections[0].text(), norm)
-    const st = await call(harness, '/api/agent-hub/state')
+    const st = await call(harness, '/api/agent-guide/state')
     check('归一化后 bytes', st.json.file.bytes, Buffer.byteLength(norm, 'utf8'))
     check('归一化后 sha', st.json.file.sha256, sha(norm))
     check('归一化后 match', st.json.match, true)
@@ -297,7 +297,7 @@ async function main() {
     check('归一化后 overLimit=false', st.json.overLimit, false)
     check('归一化后 error=null', st.json.error, null)
 
-    const ct = await call(harness, '/api/agent-hub/content')
+    const ct = await call(harness, '/api/agent-guide/content')
     check('content 归一化文本', ct.json.content, norm)
     check('content sha', ct.json.sha256, sha(norm))
     check('content bytes', ct.json.bytes, Buffer.byteLength(norm, 'utf8'))
@@ -307,20 +307,20 @@ async function main() {
 
     writeFile(file, '前后 {{unknown_var}} 中间\r\n')
     check('含 {{}} 不抛错且原样注入', harness.sections[0].text(), '前后 {{unknown_var}} 中间')
-    const stTemplate = await call(harness, '/api/agent-hub/state')
+    const stTemplate = await call(harness, '/api/agent-guide/state')
     check('含 {{}} match=true', stTemplate.json.match, true)
     check('含 {{}} error=null', stTemplate.json.error, null)
 
     writeFile(file, '')
     check('空文件注入空串', harness.sections[0].text(), '')
-    const stEmpty = await call(harness, '/api/agent-hub/state')
+    const stEmpty = await call(harness, '/api/agent-guide/state')
     check('空文件 exists=true', stEmpty.json.file.exists, true)
     check('空文件 bytes=0', stEmpty.json.file.bytes, 0)
     check('空文件注入 sha 为空串哈希', stEmpty.json.file.sha256, sha(''))
     check('空文件 match=false', stEmpty.json.match, false)
     check('空文件 error=null', stEmpty.json.error, null)
     check('空文件 section.present=false', stEmpty.json.section.present, false)
-    const ctEmpty = await call(harness, '/api/agent-hub/content')
+    const ctEmpty = await call(harness, '/api/agent-guide/content')
     check('空文件 content 空串', ctEmpty.json.content, '')
     check('空文件 content sha 空串哈希', ctEmpty.json.sha256, sha(''))
   }
@@ -332,7 +332,7 @@ async function main() {
     const big = 'a'.repeat(13000)
     writeFile(file, big)
     const harness = makeHarness({ file, docs: missingDocs(path.join(dir, 'docs')) })
-    const st = await call(harness, '/api/agent-hub/state')
+    const st = await call(harness, '/api/agent-guide/state')
     check('超限 overLimit=true', st.json.overLimit, true)
     check('超限注入 bytes=12288', st.json.file.bytes, MAX_BYTES)
     check('超限注入 sha 为截断文本', st.json.file.sha256, sha('a'.repeat(MAX_BYTES)))
@@ -341,13 +341,13 @@ async function main() {
     check('超限 section.present=true', st.json.section.present, true)
     check('超限 section.bytes=12288', st.json.section.bytes, MAX_BYTES)
 
-    const ct = await call(harness, '/api/agent-hub/content')
+    const ct = await call(harness, '/api/agent-guide/content')
     check('超限 content 返回完整文本', ct.json.content.length, 13000)
     check('超限 content bytes=13000', ct.json.bytes, 13000)
     check('超限 content overLimit=true', ct.json.overLimit, true)
     check('超限 content sha 为完整文本', ct.json.sha256, sha(big))
 
-    const sv = await call(harness, '/api/agent-hub/save', {
+    const sv = await call(harness, '/api/agent-guide/save', {
       method: 'POST',
       headers: saveHeaders(),
       body: JSON.stringify({ content: 'b'.repeat(13000), baseSha: ct.json.sha256 }),
@@ -364,12 +364,12 @@ async function main() {
     const oldRaw = '\uFEFF# 旧\r\n原文\r\n'
     writeFile(file, oldRaw)
     const harness = makeHarness({ file, docs: missingDocs(path.join(dir, 'docs')) })
-    const ct = await call(harness, '/api/agent-hub/content')
+    const ct = await call(harness, '/api/agent-guide/content')
     check('保存前 content 归一化', ct.json.content, '# 旧\n原文')
     const base = ct.json.sha256
 
     const normNew = '# 新标题\n\n新正文'
-    const sv = await call(harness, '/api/agent-hub/save', {
+    const sv = await call(harness, '/api/agent-guide/save', {
       method: 'POST',
       headers: saveHeaders({ 'content-type': 'application/json; charset=utf-8' }),
       body: JSON.stringify({ content: '\uFEFF# 新标题\r\n\r\n新正文\r\n', baseSha: base }),
@@ -385,15 +385,15 @@ async function main() {
     check('新文件为归一化内容', fs.readFileSync(file, 'utf8'), normNew)
     check('无 .tmp 残留', fs.readdirSync(dir).filter((n) => n.includes('.tmp')).length, 0)
 
-    const st = await call(harness, '/api/agent-hub/state')
+    const st = await call(harness, '/api/agent-guide/state')
     check('保存后 match=true', st.json.match, true)
     check('保存后 state sha 更新', st.json.file.sha256, sha(normNew))
     check('保存后 state bytes 更新', st.json.file.bytes, Buffer.byteLength(normNew, 'utf8'))
-    const ct2 = await call(harness, '/api/agent-hub/content')
+    const ct2 = await call(harness, '/api/agent-guide/content')
     check('保存后 content 更新', ct2.json.content, normNew)
     check('保存后 content sha 更新', ct2.json.sha256, sha(normNew))
 
-    const sv2 = await call(harness, '/api/agent-hub/save', {
+    const sv2 = await call(harness, '/api/agent-guide/save', {
       method: 'POST',
       headers: saveHeaders(),
       body: JSON.stringify({ content: '第二次\n', baseSha: sv.json.sha256 }),
@@ -412,15 +412,15 @@ async function main() {
     const file = path.join(dir, 'user-system.md')
     writeFile(file, '# 原\n')
     const harness = makeHarness({ file, docs: missingDocs(path.join(dir, 'docs')) })
-    const base = (await call(harness, '/api/agent-hub/content')).json.sha256
+    const base = (await call(harness, '/api/agent-guide/content')).json.sha256
 
-    const s1 = await call(harness, '/api/agent-hub/save', {
+    const s1 = await call(harness, '/api/agent-guide/save', {
       method: 'POST',
       headers: saveHeaders(),
       body: JSON.stringify({ content: '# 改一\n', baseSha: base }),
     })
     check('冲突测试第一次保存 200', s1.status, 200)
-    const s2 = await call(harness, '/api/agent-hub/save', {
+    const s2 = await call(harness, '/api/agent-guide/save', {
       method: 'POST',
       headers: saveHeaders(),
       body: JSON.stringify({ content: '# 改二\n', baseSha: base }),
@@ -436,11 +436,11 @@ async function main() {
     const file2 = path.join(dir2, 'user-system.md')
     writeFile(file2, '# 并发原\n')
     const harness2 = makeHarness({ file: file2, docs: missingDocs(path.join(dir2, 'docs')) })
-    const base2 = (await call(harness2, '/api/agent-hub/content')).json.sha256
+    const base2 = (await call(harness2, '/api/agent-guide/content')).json.sha256
     const makeBody = (c) => JSON.stringify({ content: c, baseSha: base2 })
     const [p1, p2] = await Promise.all([
-      call(harness2, '/api/agent-hub/save', { method: 'POST', headers: saveHeaders(), body: makeBody('# 并发甲\n') }),
-      call(harness2, '/api/agent-hub/save', { method: 'POST', headers: saveHeaders(), body: makeBody('# 并发乙\n') }),
+      call(harness2, '/api/agent-guide/save', { method: 'POST', headers: saveHeaders(), body: makeBody('# 并发甲\n') }),
+      call(harness2, '/api/agent-guide/save', { method: 'POST', headers: saveHeaders(), body: makeBody('# 并发乙\n') }),
     ])
     check('并发保存一成一败', [p1.status, p2.status].sort((a, b) => a - b), [200, 409])
     const winner = p1.status === 200 ? '# 并发甲' : '# 并发乙'
@@ -456,7 +456,7 @@ async function main() {
     // 用同名普通文件占住 backups 路径，使备份目录无法创建
     writeFile(path.join(dir, 'backups'), 'blocker')
     const harness = makeHarness({ file, docs: missingDocs(path.join(dir, 'docs')) })
-    const sv = await call(harness, '/api/agent-hub/save', {
+    const sv = await call(harness, '/api/agent-guide/save', {
       method: 'POST',
       headers: saveHeaders(),
       body: JSON.stringify({ content: 'new\n', baseSha: sha('orig') }),
@@ -476,7 +476,7 @@ async function main() {
     const base = sha('安全原文')
     const body = (c = '新内容') => JSON.stringify({ content: c, baseSha: base })
     const post = (headers, b = body(), method = 'POST', remoteAddress = '127.0.0.1') =>
-      call(harness, '/api/agent-hub/save', { method, headers, body: b, remoteAddress })
+      call(harness, '/api/agent-guide/save', { method, headers, body: b, remoteAddress })
 
     const noHost = await post({ origin: SAVE_ORIGIN, 'content-type': 'application/json' })
     check('缺 Host 403', noHost.status, 403)
@@ -554,7 +554,7 @@ async function main() {
         scenarios: path.join(dir, 'missing-scenarios.md'),
       },
     })
-    const st = await call(harness, '/api/agent-hub/state')
+    const st = await call(harness, '/api/agent-guide/state')
     check('docs 数量 4', st.json.docs.length, 4)
     const docs = st.json.docs
     check('doc overview exists=true', docs[0].exists, true)
@@ -573,13 +573,13 @@ async function main() {
 
     const assembled = await harness.ctx.systemPrompt.assemble({})
     check('assemble 为两段（变更感知未启用）', assembled.sections.length, 2)
-    check('assemble 第 1 段是指令段', assembled.sections[0].name, 'dsh-agent-hub:instructions')
+    check('assemble 第 1 段是指令段', assembled.sections[0].name, 'dsh-agent-guide:instructions')
     check('assemble 只有注入文件内容', assembled.sections[0].text, '# 指令')
     check('assemble 不包含文档内容', assembled.sections[0].text.includes('总览'), false)
-    check('assemble 第 2 段是文档索引', assembled.sections[1].name, 'dsh-agent-hub:doc-index')
+    check('assemble 第 2 段是文档索引', assembled.sections[1].name, 'dsh-agent-guide:doc-index')
     check('assemble 文档索引不含文档内容', assembled.sections[1].text.includes('总览') || assembled.sections[1].text.includes('# 指令'), false)
     check('assemble 文档索引 ≤512B', Buffer.byteLength(assembled.sections[1].text, 'utf8') <= 512, true)
-    check('未启用变更感知时没有第 3 段', assembled.sections.some((s) => s.name === 'dsh-agent-hub:change-watch'), false)
+    check('未启用变更感知时没有第 3 段', assembled.sections.some((s) => s.name === 'dsh-agent-guide:change-watch'), false)
   }
 
   // ── I. 文档发现、分层、过滤、required 合并、别名、小索引与 doc_route ──
@@ -644,7 +644,7 @@ async function main() {
     })
 
     const assembled = await harness.ctx.systemPrompt.assemble({})
-    const idx = assembled.sections.find((s) => s.name === 'dsh-agent-hub:doc-index')
+    const idx = assembled.sections.find((s) => s.name === 'dsh-agent-guide:doc-index')
     check('小索引存在', Boolean(idx), true)
     check('小索引 order=21', idx.order, 21)
     check('小索引 interpolate=false', idx.interpolate, false)
@@ -654,7 +654,7 @@ async function main() {
     check('小索引含当前总数 15', idx.text.includes('15 篇'), true)
     check('小索引不含文档正文', idx.text.includes('总览正文约定') || idx.text.includes('# 总览') || idx.text.includes('规则正文约定'), false)
 
-    const st = await call(harness, '/api/agent-hub/state')
+    const st = await call(harness, '/api/agent-guide/state')
     check('发现：state 200', st.status, 200)
     check('发现：documents 15 篇', st.json.documents.length, 15)
     check('发现：discovery.total=15', st.json.discovery.total, 15)
@@ -686,7 +686,7 @@ async function main() {
     const ov = byId.get('overview')
     check('发现：overview required=true', ov.required, true)
     check('发现：overview layer=routing', ov.layer, 'routing')
-    check('发现：overview owner', ov.owner, 'dsh-agent-hub')
+    check('发现：overview owner', ov.owner, 'dsh-agent-guide')
     check('发现：overview injectedBy=none', ov.injectedBy, 'none')
     check('发现：overview 别名含自动相对路径', ov.aliases.includes('docs/README.md'), true)
     check('发现：overview 别名含自定义别名', ov.aliases.includes('gai-lan'), true)
@@ -720,7 +720,7 @@ async function main() {
     check('发现：AGENTS injectedBy=external', ag.injectedBy, 'external')
     check('发现：AGENTS required=false', ag.required, false)
     check('发现：AGENTS 标题', ag.title, '项目 AGENTS')
-    check('发现：非 AGENTS 均 owner 本插件', st.json.documents.filter((d) => !d.path.toLowerCase().endsWith('/agents.md')).every((d) => d.owner === 'dsh-agent-hub'), true)
+    check('发现：非 AGENTS 均 owner 本插件', st.json.documents.filter((d) => !d.path.toLowerCase().endsWith('/agents.md')).every((d) => d.owner === 'dsh-agent-guide'), true)
     check('发现：顶层 note.md 收录', ids.has('docs/note.md'), true)
     check('发现：仅顶层 md，子目录 skip.md 不收', ids.has('docs/Sub/skip.md'), false)
     check('发现：排除 node_modules', ids.has('docs/node_modules/x/README.md'), false)
@@ -776,7 +776,7 @@ async function main() {
     check('工具 read：overview title', rd.title, '总览')
     check('工具 read：overview content', rd.content, '# 总览\n总览正文约定\n\n- [入口](入口.md)\n- [规则](规则.md)\n- [能力](能力.md)\n- [子文档](Sub/readme.md)\n- [note.txt](note.txt)\n- [note.md](note.md)\n- [notes](../notes/README.md)\n- [项目](../workspace/项目/README.md)\n- [工具总览](../tools/README.md)\n')
     check('工具 read：overview bytes/sha/mtime', [rd.bytes, rd.sha256, typeof rd.mtimeMs], [fs.statSync(path.join(roots.overview, 'README.md')).size, sha(fs.readFileSync(path.join(roots.overview, 'README.md'))), 'number'])
-    check('工具 read：overview layer/owner/truncated', [rd.layer, rd.owner, rd.truncated], ['routing', 'dsh-agent-hub', false])
+    check('工具 read：overview layer/owner/truncated', [rd.layer, rd.owner, rd.truncated], ['routing', 'dsh-agent-guide', false])
     const rdEntry = await toolDef.execute({ action: 'read', id: 'entry' })
     check('工具 read：entry 标题取 # 行', rdEntry.title, '入口标题')
     check('工具 read：entry 完整原文', rdEntry.content, '首行入口\n# 入口标题\n')
@@ -807,7 +807,7 @@ async function main() {
 
     // 文件变化后 state 重新扫描并更新 sha / 标题
     writeFile(path.join(roots.overview, 'note.txt'), '改后更长的首行文字\n# 新标题\n第二行\n')
-    const stAfter = await call(harness, '/api/agent-hub/state')
+    const stAfter = await call(harness, '/api/agent-guide/state')
     const noteAfter = stAfter.json.documents.find((d) => d.id === 'docs/note.txt')
     check('发现：变更后 sha 刷新', noteAfter.sha256, sha(fs.readFileSync(path.join(roots.overview, 'note.txt'))))
     check('发现：变更后标题刷新', noteAfter.title, '新标题')
@@ -824,7 +824,7 @@ async function main() {
       file: sys1,
       discovery: { roots: [], include: [], exclude: [], required: cleanRequired({ overview: { path: missing, layer: 'routing' } }) },
     })
-    const st1 = await call(h1, '/api/agent-hub/state')
+    const st1 = await call(h1, '/api/agent-guide/state')
     check('J1：state 200', st1.status, 200)
     check('J1：validation.ok=false', st1.json.validation.ok, false)
     check('J1：报 required_missing', errorCodes(st1.json.validation.errors).includes('required_missing'), true)
@@ -846,7 +846,7 @@ async function main() {
       file: sys2,
       discovery: { roots: [], include: [], exclude: [], required: cleanRequired({ overview: { path: dirAsFile, layer: 'routing' } }) },
     })
-    const st2 = await call(h2, '/api/agent-hub/state')
+    const st2 = await call(h2, '/api/agent-guide/state')
     check('J2：validation.ok=false', st2.json.validation.ok, false)
     check('J2：报 unreadable', errorCodes(st2.json.validation.errors).includes('unreadable'), true)
     const ov2 = st2.json.documents.find((d) => d.id === 'overview')
@@ -867,7 +867,7 @@ async function main() {
       file: sys3,
       discovery: { roots: [root3], required: cleanRequired({}) },
     })
-    const st3 = await call(h3, '/api/agent-hub/state')
+    const st3 = await call(h3, '/api/agent-guide/state')
     check('J3：报 invalid_utf8', errorCodes(st3.json.validation.errors).includes('invalid_utf8'), true)
     check('J3：空文件报 empty_file warning', errorCodes(st3.json.validation.warnings).includes('empty_file'), true)
     check('J3：validation.ok=false（有 error）', st3.json.validation.ok, false)
@@ -889,17 +889,17 @@ async function main() {
       discovery: {
         roots: [], include: [], exclude: [],
         required: cleanRequired({
-          bad: { path: agents4, layer: 'workspace', owner: 'dsh-agent-hub', injectedBy: 'none', injected: true, editable: true },
+          bad: { path: agents4, layer: 'workspace', owner: 'dsh-agent-guide', injectedBy: 'none', injected: true, editable: true },
         }),
       },
     })
-    const st4 = await call(h4, '/api/agent-hub/state')
+    const st4 = await call(h4, '/api/agent-guide/state')
     check('J4：validation.ok=false', st4.json.validation.ok, false)
     check('J4：报 ownership_conflict', st4.json.validation.errors.some((e) => e.code === 'ownership_conflict' && e.id === 'bad'), true)
     const badAgents = st4.json.documents.find((d) => d.id === 'bad')
     check('J4：AGENTS 被强制 instruction/external', [badAgents.layer, badAgents.owner, badAgents.injectedBy], ['instruction', 'dsh-agent-instructions', 'external'])
     const h4b = makeHarness({ file: agents4 }, { readOnly: true })
-    const st4b = await call(h4b, '/api/agent-hub/state')
+    const st4b = await call(h4b, '/api/agent-guide/state')
     check('J4b：file 指向 AGENTS 报归属冲突', st4b.json.validation.errors.some((e) => e.code === 'ownership_conflict' && e.id === 'system'), true)
     check('J4b：file 回退默认指令文件', st4b.json.file.path, defaultSystem)
 
@@ -921,7 +921,7 @@ async function main() {
         }),
       },
     })
-    const st5 = await call(h5, '/api/agent-hub/state')
+    const st5 = await call(h5, '/api/agent-guide/state')
     check('J5：validation.ok=false', st5.json.validation.ok, false)
     check('J5：报 duplicate_alias 两次', errorCodes(st5.json.validation.errors).filter((c) => c === 'duplicate_alias').length >= 2, true)
     const ov5 = st5.json.documents.find((d) => d.id === 'overview')
@@ -942,7 +942,7 @@ async function main() {
         }),
       },
     })
-    const st5b = await call(h5b, '/api/agent-hub/state')
+    const st5b = await call(h5b, '/api/agent-guide/state')
     check('J5b：报 duplicate_path', errorCodes(st5b.json.validation.errors).includes('duplicate_path'), true)
     check('J5b：同路径只保留一篇 + system', st5b.json.documents.length, 2)
     check('J5b：rules 未注册', st5b.json.documents.some((d) => d.id === 'rules'), false)
@@ -960,7 +960,7 @@ async function main() {
         required: cleanRequired({ 'docs/other/README.md': { path: path.join(root5c, 'dup.md'), layer: 'routing' } }),
       },
     })
-    const st5c = await call(h5c, '/api/agent-hub/state')
+    const st5c = await call(h5c, '/api/agent-guide/state')
     check('J5c：报 duplicate_id', errorCodes(st5c.json.validation.errors).includes('duplicate_id'), true)
     check('J5c：仅保留 system 与 required 两篇', st5c.json.documents.length, 2)
     check('J5c：保留的是 required 路径 dup.md', st5c.json.documents.some((d) => d.id === 'docs/other/README.md' && d.path.toLowerCase().endsWith('/dup.md')), true)
@@ -977,7 +977,7 @@ async function main() {
         required: { overview: { path: 'relative.md', layer: 'bogus' } },
       },
     })
-    const st6 = await call(h6, '/api/agent-hub/state')
+    const st6 = await call(h6, '/api/agent-guide/state')
     check('J6：state 200 不抛错', st6.status, 200)
     check('J6：validation.ok=false', st6.json.validation.ok, false)
     check('J6：至少 3 条 invalid_config', st6.json.validation.errors.filter((e) => e.code === 'invalid_config').length >= 3, true)
@@ -992,8 +992,8 @@ async function main() {
       file: sys7,
       discovery: { roots: [], include: [], exclude: [], required: cleanRequired({}) },
     })
-    h7.ctx.systemPrompt.assemble = async () => ({ sections: [{ name: 'dsh-agent-hub:instructions', order: 20, text: '# 被替换' }] })
-    const st7 = await call(h7, '/api/agent-hub/state')
+    h7.ctx.systemPrompt.assemble = async () => ({ sections: [{ name: 'dsh-agent-guide:instructions', order: 20, text: '# 被替换' }] })
+    const st7 = await call(h7, '/api/agent-guide/state')
     check('J7：match=false', st7.json.match, false)
     check('J7：报 instruction_mismatch', errorCodes(st7.json.validation.errors).includes('instruction_mismatch'), true)
     check('J7：section.sha 是替换文本哈希', st7.json.section.sha256, sha('# 被替换'))
@@ -1006,7 +1006,7 @@ async function main() {
       file: sys8,
       discovery: { roots: [], include: [], exclude: [], required: cleanRequired({}) },
     }, { toolsUnavailable: true })
-    const st8 = await call(h8, '/api/agent-hub/state')
+    const st8 = await call(h8, '/api/agent-guide/state')
     check('J8：state 200', st8.status, 200)
     check('J8：tool.registered=false error 有值', [st8.json.tool.registered, typeof st8.json.tool.error], [false, 'string'])
     check('J8：validation.ok=true（仅 warning）', st8.json.validation.ok, true)
@@ -1022,7 +1022,7 @@ async function main() {
       discovery: { roots: [], include: [], exclude: [], required: cleanRequired({}) },
     }, { readOnly: true })
     check('J9：只读注入正常', h9.sections[0].text(), '# 只读')
-    const st9 = await call(h9, '/api/agent-hub/state')
+    const st9 = await call(h9, '/api/agent-guide/state')
     check('J9：未写 state 文件', fs.existsSync(path.join(dir9, 'sys.state.json')), false)
     check('J9：evaluatedAt=null', st9.json.evaluatedAt, null)
 
@@ -1040,7 +1040,7 @@ async function main() {
         layerOverrides: { 'workspace/项目/README.md': 'artifact' },
       },
     })
-    const st10 = await call(h10, '/api/agent-hub/state')
+    const st10 = await call(h10, '/api/agent-guide/state')
     const doc10 = st10.json.documents.find((d) => d.id === 'workspace/项目/README.md')
     check('J10：layerOverrides 覆盖自动分类', doc10.layer, 'artifact')
     check('J10：countsByLayer.artifact=1', st10.json.discovery.countsByLayer.artifact, 1)
@@ -1059,7 +1059,7 @@ async function main() {
         layerOverrides: { 'workspace/项目/AGENTS.md': 'tool' },
       },
     })
-    const st10b = await call(h10b, '/api/agent-hub/state')
+    const st10b = await call(h10b, '/api/agent-guide/state')
     check('J10b：AGENTS 不能被 layerOverrides 改写', st10b.json.validation.errors.some((e) => e.code === 'ownership_conflict'), true)
     const ag10b = st10b.json.documents.find((d) => d.id === 'workspace/项目/AGENTS.md')
     check('J10b：AGENTS 仍为 instruction/external', [ag10b.layer, ag10b.owner, ag10b.injectedBy], ['instruction', 'dsh-agent-instructions', 'external'])
@@ -1087,7 +1087,7 @@ async function main() {
     const cwGroups = [
       { category: 'profile', files: ['.dsh/profiles/desktop/package.json'] },
       { category: 'config', files: ['.dsh/storages/schedule.json'] },
-      { category: 'instruction', files: ['.dsh/AGENTS.md', '.dsh/dsh-agent-hub/instructions/user-system.md'] },
+      { category: 'instruction', files: ['.dsh/AGENTS.md', '.dsh/dsh-agent-guide/instructions/user-system.md'] },
       { category: 'skill', dirs: ['.dsh/skills'] },
       { category: 'plugin', dirs: ['tools/plugins'], mirrors: [{ from: 'tools/plugins', to: '.dsh/profiles/desktop/node_modules' }] },
       { category: 'script', dirs: ['tools/scripts'] },
@@ -1105,7 +1105,7 @@ async function main() {
     ], [true, true])
     check('K3：备份目录与 .bak 文件不入指纹', basePaths.some((p) => p.includes('备份/') || p.includes('x.bak-')), false)
     const emptyGroupsBase = collectFingerprints({ paths: cwPaths, dataRoot: cwRoot, groups: [], fresh: true })
-    check('K3b：空 groups 数组等同默认仅跟踪指令文件', emptyGroupsBase.files.map((f) => f.path), ['.dsh/dsh-agent-hub/instructions/user-system.md'])
+    check('K3b：空 groups 数组等同默认仅跟踪指令文件', emptyGroupsBase.files.map((f) => f.path), ['.dsh/dsh-agent-guide/instructions/user-system.md'])
     check('K4：实际依赖版本采集', base0.deps, [{ name: 'dep-a', declared: '1.0.0', installed: '1.0.0', bundle: true }])
     check('K5：无状态基线时返回 no-baseline', cwCheck({ now: Date.parse('2026-12-28T00:00:00Z') }).status, 'no-baseline')
     const writeBaseline = (generatedAt, fp) => writeFile(cwPaths.state, JSON.stringify({ generatedAt, fingerprints: fp }, null, 2))
@@ -1155,28 +1155,28 @@ async function main() {
     check('K25：watcher 在节流窗口内复用上次结果', w1 === w2, true)
     const w3 = watcher.check({ now: t0 + 8700, force: true })
     check('K26：节流后可检出新的变化', [w3.changed, w3.notice.includes('技能 1')], [true, true])
-    check('K27：状态文件统一落在 .dsh/dsh-agent-hub/state 且为英文名', [
+    check('K27：状态文件统一落在 .dsh/dsh-agent-guide/state 且为英文名', [
       path.relative(cwRoot, cwPaths.stateDir).replace(/\\/g, '/'),
       path.relative(cwPaths.stateDir, cwPaths.state).replace(/\\/g, '/'),
       path.relative(cwPaths.stateDir, cwPaths.ledger).replace(/\\/g, '/'),
       path.relative(cwPaths.stateDir, cwPaths.recent).replace(/\\/g, '/'),
       path.relative(cwPaths.stateDir, cwPaths.watchState).replace(/\\/g, '/'),
-      fs.readFileSync(cwPaths.recent, 'utf8').includes('.dsh\\dsh-agent-hub\\state\\state.json'),
-    ], ['.dsh/dsh-agent-hub/state', 'state.json', 'changes.jsonl', 'recent-changes.md', 'watch-state.json', true])
-    check('K28：指令目录与注入凭据路径落在 .dsh/dsh-agent-hub/instructions', [
+      fs.readFileSync(cwPaths.recent, 'utf8').includes('.dsh\\dsh-agent-guide\\state\\state.json'),
+    ], ['.dsh/dsh-agent-guide/state', 'state.json', 'changes.jsonl', 'recent-changes.md', 'watch-state.json', true])
+    check('K28：指令目录与注入凭据路径落在 .dsh/dsh-agent-guide/instructions', [
       path.relative(cwRoot, cwPaths.instructionsDir).replace(/\\/g, '/'),
       path.relative(cwPaths.instructionsDir, cwPaths.instructionFile).replace(/\\/g, '/'),
-      base0.files.some((f) => f.path === '.dsh/dsh-agent-hub/instructions/user-system.md' && f.category === 'instruction'),
+      base0.files.some((f) => f.path === '.dsh/dsh-agent-guide/instructions/user-system.md' && f.category === 'instruction'),
       base0.files.some((f) => f.path.startsWith('.dsh/instructions/')),
-    ], ['.dsh/dsh-agent-hub/instructions', 'user-system.md', true, false])
+    ], ['.dsh/dsh-agent-guide/instructions', 'user-system.md', true, false])
   }
 
   // ── L. Agent 中枢：设置页三块与 state.changeWatch 集成（临时目录隔离）──
   {
     const ui = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-     check('L1：设置页模块与插槽名为 Agent Hub', [ui.includes('id: "dsh-agent-hub"'), ui.includes('id: "agent-hub"'), ui.includes('label: "Agent Hub"')], [true, true, true])
-    check('L2：设置页区块标题齐全', ['系统指令', 'AgentDocs 模板与初始化', '文档索引（只读）', '变更感知（只读）'].every((t) => ui.includes(t)), true)
-    check('L3：设置页接口走新路由且无旧路由', ['/api/agent-hub/state', '/api/agent-hub/content', '/api/agent-hub/save', '/api/agent-hub/init-docs'].every((t) => ui.includes(t)) && !ui.includes('/api/user-instructions/'), true)
+     check('L1：设置页模块与插槽名为 Agent Guide', [ui.includes('id: "dsh-agent-guide"'), ui.includes('id: "agent-guide"'), ui.includes('label: "Agent Guide"')], [true, true, true])
+    check('L2：设置页区块标题齐全', ['系统指令', 'AgentDocs 模板与初始化', '指令骨架模板与初始化', '文档索引（只读）', '变更感知（只读）'].every((t) => ui.includes(t)), true)
+    check('L3：设置页接口走新路由且无旧路由', ['/api/agent-guide/state', '/api/agent-guide/content', '/api/agent-guide/save', '/api/agent-guide/init-docs', '/api/agent-guide/init-instructions'].every((t) => ui.includes(t)) && !ui.includes('/api/user-instructions/'), true)
     const hubRoot = path.join(TMP, 'hub-state-cw')
     const hubPaths = resolvePaths(hubRoot)
     writeFile(hubPaths.instructionFile, '# 系统指令\n')
@@ -1187,18 +1187,18 @@ async function main() {
     try {
       process.env.DSH_HOME = hubRoot
       const hc = makeHarness({ file: hubSys, changeWatch: { enabled: true }, discovery: { roots: [], include: [], exclude: [], required: cleanRequired({}) } }, { changeWatch: true })
-      const sc = await call(hc, '/api/agent-hub/state')
+      const sc = await call(hc, '/api/agent-guide/state')
       const cw0 = sc.json.changeWatch
       check('L4：state.changeWatch 干净态', [cw0.enabled, cw0.status, cw0.changed, cw0.pending, cw0.summary], [true, 'clean', false, false, '无未对账变更'])
       check('L5：返回基线时间、摘要与空命令提示', [cw0.baselineAt, typeof cw0.baselineDigest, cw0.commands.summary, cw0.commands.reconcile], ['2026-12-27T20:00:00.000Z', 'string', '', ''])
       writeFile(hubSys, '# 系统指令\n追加一行\n')
-      const sd = await call(hc, '/api/agent-hub/state')
+      const sd = await call(hc, '/api/agent-guide/state')
       const cw1 = sd.json.changeWatch
       check('L6：state.changeWatch 检出未对账漂移', [cw1.status, cw1.changed, cw1.pending, cw1.totalChanges, cw1.counts.instruction], ['changed', true, true, 1, 1])
       check('L7：返回摘要与改动明细', [cw1.summary.includes('系统指令 1'), cw1.changes.length, cw1.lastDetectedAt], [true, 1, null])
       check('L8：state 只读查询不落盘', [fs.existsSync(hubPaths.ledger), fs.existsSync(hubPaths.recent), fs.existsSync(hubPaths.watchState)], [false, false, false])
       const hoff = makeHarness({ file: hubSys, discovery: { roots: [], include: [], exclude: [], required: cleanRequired({}) } })
-      const so = await call(hoff, '/api/agent-hub/state')
+      const so = await call(hoff, '/api/agent-guide/state')
       check('L9：关闭变更感知时返回 enabled=false', [so.json.changeWatch.enabled, so.json.changeWatch.status], [false, 'disabled'])
     } finally {
       if (oldHome === undefined) delete process.env.DSH_HOME
@@ -1228,7 +1228,7 @@ async function main() {
         required: cleanRequired({ overview: { path: path.join(base, 'README.md'), layer: 'routing' } }),
       },
     })
-    const st = await call(h, '/api/agent-hub/state')
+    const st = await call(h, '/api/agent-guide/state')
     const ids = new Set(st.json.documents.map((d) => d.id))
     check('M1：链接递归发现 sub/child.md', ids.has('sub/child.md'), true)
     check('M2：链接递归发现孙文档', ids.has('sub/deep/grand.md'), true)
@@ -1256,14 +1256,14 @@ async function main() {
     check('M16：register 追加链接行', parentText.includes('](sub/orphan/README.md)'), true)
     const reg2 = await h.tools[0].execute({ action: 'register', path: target })
     check('M17：重复登记不重复写', [reg2.ok, reg2.alreadyRegistered, (fs.readFileSync(path.join(base, 'README.md'), 'utf8').match(/sub\/orphan\/README\.md\)/g) || []).length], [true, true, 1])
-    const st2 = await call(h, '/api/agent-hub/state')
+    const st2 = await call(h, '/api/agent-guide/state')
     check('M18：登记后孤儿告警消除', errorCodes(st2.json.validation.warnings).includes('orphan_doc'), false)
     const outReg = await h.tools[0].execute({ action: 'register', path: path.join(TMP, 'hierarchy-outside.md') })
     check('M19：register 拒绝 roots 外目标', [outReg.ok, outReg.code], [false, 'path_outside_root'])
     const badParent = await h.tools[0].execute({ action: 'register', path: target, parent: 'sub/child.md' })
     check('M20：register 父文档须 README/AGENTS', [badParent.ok, badParent.code], [false, 'invalid_parent'])
     const badCfg = makeHarness({ file: sys, dataRoot: base, discovery: { roots: [base], include: ['*.md'], followMaxDepth: 99, required: cleanRequired({}) } })
-    const sb = await call(badCfg, '/api/agent-hub/state')
+    const sb = await call(badCfg, '/api/agent-guide/state')
     check('M21：followMaxDepth 越界报 invalid_config', errorCodes(sb.json.validation.errors).includes('invalid_config'), true)
     check('M22：父索引提及识别 URL 百分号编码', textMentionsPath('见 [Gemini](Gemini%20API%20Key.txt)', path.join(TMP, 'Gemini API Key.txt'), TMP), true)
   }
@@ -1290,12 +1290,12 @@ async function main() {
       file: sys, dataRoot: base, hubDir: hub,
       discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
     })
-    const st0 = await call(h, '/api/agent-hub/state')
+    const st0 = await call(h, '/api/agent-guide/state')
     check('N2：state.starter 报告未初始化与空目标', [
       st0.json.starter.template.id, st0.json.starter.template.version, st0.json.starter.initialized,
       st0.json.starter.target.relative, st0.json.starter.target.exists,
-    ], ['agent-docs', '1.0.0', false, 'AgentDocs', false])
-    const init = await call(h, '/api/agent-hub/init-docs', {
+    ], ['agent-docs', '1.1.0', false, 'AgentDocs', false])
+    const init = await call(h, '/api/agent-guide/init-docs', {
       method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
     })
     check('N3：初始化接口写入 6 个模板文件', [
@@ -1311,8 +1311,8 @@ async function main() {
     const marker = JSON.parse(fs.readFileSync(markerFile, 'utf8'))
     check('N5：starter 标记落盘并记录目标与文件', [
       marker.template, marker.version, marker.target, marker.files.length,
-    ], ['agent-docs', '1.0.0', 'AgentDocs', 6])
-    const st1 = await call(h, '/api/agent-hub/state')
+    ], ['agent-docs', '1.1.0', 'AgentDocs', 6])
+    const st1 = await call(h, '/api/agent-guide/state')
     const ids1 = new Set(st1.json.documents.map((d) => d.id))
     check('N6：初始化后自动加入根并发现文档', [
       st1.json.starter.initialized, st1.json.discovery.roots.length >= 1,
@@ -1321,18 +1321,18 @@ async function main() {
     check('N7：模板文档层级校验通过', [
       st1.json.validation.ok, st1.json.validation.errors.length, st1.json.validation.warnings.length,
     ], [true, 0, 0])
-    const initAgain = await call(h, '/api/agent-hub/init-docs', {
+    const initAgain = await call(h, '/api/agent-guide/init-docs', {
       method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
     })
     check('N8：已有内容的目录拒绝重复初始化', [
       initAgain.status, initAgain.json.ok, initAgain.json.code,
       fs.readFileSync(path.join(targetDir, 'README.md'), 'utf8') === readme,
     ], [409, false, 'target_not_empty', true])
-    const traversal = await call(h, '/api/agent-hub/init-docs', {
+    const traversal = await call(h, '/api/agent-guide/init-docs', {
       method: 'POST', headers: saveHeaders(), body: JSON.stringify({ target: '../outside' }),
     })
     check('N9：越出 dataRoot 的目标被拒绝', [traversal.status, traversal.json.ok, traversal.json.code], [400, false, 'invalid_target'])
-    const absOutside = await call(h, '/api/agent-hub/init-docs', {
+    const absOutside = await call(h, '/api/agent-guide/init-docs', {
       method: 'POST', headers: saveHeaders(), body: JSON.stringify({ target: path.join(TMP, 'outside-abs') }),
     })
     check('N10：绝对路径越界目标被拒绝', [absOutside.status, absOutside.json.code], [400, 'invalid_target'])
@@ -1340,13 +1340,13 @@ async function main() {
       file: sys, dataRoot: base, hubDir: hub,
       discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
     })
-    const st2 = await call(h2, '/api/agent-hub/state')
+    const st2 = await call(h2, '/api/agent-guide/state')
     const ids2 = new Set(st2.json.documents.map((d) => d.id))
     check('N11：重载后由标记自动恢复根与文档', [
       st2.json.starter.initialized, ids2.has('overview'), ids2.has('AgentDocs/能力.md'),
       st2.json.validation.ok && st2.json.validation.warnings.length === 0,
     ], [true, true, true, true])
-    const initOther = await call(h, '/api/agent-hub/init-docs', {
+    const initOther = await call(h, '/api/agent-guide/init-docs', {
       method: 'POST', headers: saveHeaders(), body: JSON.stringify({ target: 'AgentDocsSecond' }),
     })
     check('N12：可初始化到新空目录且旧标记有备份', [
@@ -1360,7 +1360,7 @@ async function main() {
       file: sys, dataRoot: baseReadOnly, hubDir: hubReadOnly,
       discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
     }, { readOnly: true })
-    const roInit = await call(hRO, '/api/agent-hub/init-docs', {
+    const roInit = await call(hRO, '/api/agent-guide/init-docs', {
       method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
     })
     check('N13：只读模式拒绝初始化且不创建目录', [
@@ -1374,8 +1374,8 @@ async function main() {
       file: sys, dataRoot: baseNonEmpty, hubDir: hubNonEmpty,
       discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
     })
-    const neSt = await call(hNE, '/api/agent-hub/state')
-    const neInit = await call(hNE, '/api/agent-hub/init-docs', {
+    const neSt = await call(hNE, '/api/agent-guide/state')
+    const neInit = await call(hNE, '/api/agent-guide/init-docs', {
       method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
     })
     check('N14：非空目标在状态中标记且初始化被拒', [
@@ -1390,24 +1390,24 @@ async function main() {
       file: sys, dataRoot: baseSwitch, hubDir: hubSwitch,
       discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
     })
-    const oldInit = await call(hOld, '/api/agent-hub/init-docs', {
+    const oldInit = await call(hOld, '/api/agent-guide/init-docs', {
       method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
     })
     const hNew = makeHarness({
       file: sys, dataRoot: baseSwitch, hubDir: hubSwitch, starter: { target: 'AgentDocsNew' },
       discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
     })
-    const switchSt = await call(hNew, '/api/agent-hub/state')
+    const switchSt = await call(hNew, '/api/agent-guide/state')
     check('N15：显式配置目标优先于旧 marker，且新目标可初始化', [
       oldInit.status, switchSt.json.starter.configTarget, switchSt.json.starter.target.relative,
       switchSt.json.starter.targetSource, switchSt.json.starter.initialized,
       switchSt.json.starter.targetInitialized, switchSt.json.starter.markerTargetDiffers,
       switchSt.json.starter.target.exists, switchSt.json.starter.target.nonEmpty,
     ], [200, 'AgentDocsNew', 'AgentDocsNew', 'config', true, false, true, false, false])
-    const switchInit = await call(hNew, '/api/agent-hub/init-docs', {
+    const switchInit = await call(hNew, '/api/agent-guide/init-docs', {
       method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
     })
-    const switchSt2 = await call(hNew, '/api/agent-hub/state')
+    const switchSt2 = await call(hNew, '/api/agent-guide/state')
     check('N16：改目标后初始化写入新目录并备份旧标记，旧目录保留', [
       switchInit.status, switchInit.json.ok, switchInit.json.target.relative,
       Boolean(switchInit.json.backupPath) && fs.existsSync(switchInit.json.backupPath),
@@ -1422,7 +1422,7 @@ async function main() {
       file: sys, dataRoot: baseSwitch, hubDir: hubSwitch,
       discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
     })
-    const markerSt = await call(hMarkerWins, '/api/agent-hub/state')
+    const markerSt = await call(hMarkerWins, '/api/agent-guide/state')
     check('N17：未显式配置 target 时 marker 目标生效且与显示目标一致', [
       markerSt.json.starter.configTargetExplicit, markerSt.json.starter.target.relative,
       markerSt.json.starter.targetSource, markerSt.json.starter.targetInitialized,
@@ -1436,6 +1436,116 @@ async function main() {
     ], [false, true, false, true])
   }
 
+
+  // ── O. v0.9 指令骨架模板与初始化 ──
+  {
+    const itpl = loadTemplate(INSTRUCTIONS_TEMPLATE_DIR)
+    const iraw = itpl.files.map((f) => f.content).join('\n')
+    const slash = '/'
+    const iprivate = /(^|[^A-Za-z])[A-Za-z]:[\\/]/.test(iraw) ||
+      new RegExp(slash + '(?:Users|home)' + slash).test(iraw)
+    check('O1：指令模板含 2 个文件且不含本机私有数据', [
+      itpl.id, itpl.version, itpl.files.map((f) => f.name).join(','), iprivate,
+    ], ['agent-guide-instructions', '1.0.0', 'user-system.md,AGENTS.md', false])
+    const iBase = path.join(TMP, 'instr-base')
+    const iHub = path.join(TMP, 'instr-hub')
+    const iHome = path.join(TMP, 'instr-home')
+    const iNew = path.join(TMP, 'instr-new', 'user-system.md')
+    const prevHome = process.env.DSH_HOME
+    try {
+      process.env.DSH_HOME = iHome
+      const iPaths = resolvePaths(iHome)
+      const hI = makeHarness({
+        file: iNew, dataRoot: iBase, hubDir: iHub,
+        discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
+      })
+      const ist0 = await call(hI, '/api/agent-guide/state')
+      check('O2：state.instructions 报告模板与缺失目标', [
+        ist0.json.instructions.template.id, ist0.json.instructions.template.version,
+        ist0.json.instructions.missing, ist0.json.instructions.targets.length,
+        ist0.json.instructions.targets[0]?.role, ist0.json.instructions.targets[1]?.role,
+        ist0.json.instructions.targets[0]?.exists, ist0.json.instructions.targets[1]?.exists,
+      ], ['agent-guide-instructions', '1.0.0', 2, 2, 'user-system', 'agents-global', false, false])
+      const iInit = await call(hI, '/api/agent-guide/init-instructions', {
+        method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
+      })
+      const iAgents = path.join(iPaths.dsh, 'AGENTS.md')
+      check('O3：初始化写入 user-system 与 AGENTS 两文件', [
+        iInit.status, iInit.json.ok, iInit.json.created.join(','), iInit.json.skipped.length,
+        fs.existsSync(iNew), fs.existsSync(iAgents), iInit.json.instructions.missing,
+      ], [200, true, 'user-system.md,AGENTS.md', 0, true, true, 0])
+      const iUserText = fs.readFileSync(iNew, 'utf8')
+      const iAgentsText = fs.readFileSync(iAgents, 'utf8')
+      check('O4：指令骨架含红线占位与文档路由', [
+        iUserText.includes('<!-- REDLINE:BEGIN -->'), iUserText.includes('AgentDocs/README.md'),
+        iUserText.includes('{{AGENT_NAME}}'), iAgentsText.includes('<!-- REDLINE:BEGIN -->'),
+        iAgentsText.includes('user-system.md'),
+      ], [true, true, true, true, true])
+      const ist1 = await call(hI, '/api/agent-guide/state')
+      check('O5：写入后状态快照与注入同步', [
+        ist1.json.instructions.missing, ist1.json.instructions.initialized,
+        ist1.json.file.exists, ist1.json.match, ist1.json.section.present,
+      ], [0, true, true, true, true])
+      fs.appendFileSync(iAgents, '\n自定义行\n')
+      const iInit2 = await call(hI, '/api/agent-guide/init-instructions', {
+        method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
+      })
+      check('O6：重复初始化跳过已有文件且不覆盖', [
+        iInit2.status, iInit2.json.created.length, iInit2.json.skipped.join(','),
+        fs.readFileSync(iAgents, 'utf8').includes('自定义行'),
+      ], [200, 0, 'user-system.md,AGENTS.md', true])
+      const iHome2 = path.join(TMP, 'instr-home2')
+      process.env.DSH_HOME = iHome2
+      const iSys2 = path.join(TMP, 'instr-sys2.md')
+      writeFile(iSys2, '# 自定义系统指令\n')
+      const hI2 = makeHarness({
+        file: iSys2, dataRoot: iBase, hubDir: path.join(TMP, 'instr-hub2'),
+        discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
+      })
+      const iInit3 = await call(hI2, '/api/agent-guide/init-instructions', {
+        method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
+      })
+      check('O7：仅写入缺失文件并保留已有 user-system', [
+        iInit3.json.ok, iInit3.json.created.join(','), iInit3.json.skipped.join(','),
+        fs.readFileSync(iSys2, 'utf8') === '# 自定义系统指令\n',
+      ], [true, 'AGENTS.md', 'user-system.md', true])
+      const iHome3 = path.join(TMP, 'instr-home3')
+      process.env.DSH_HOME = iHome3
+      const iSysRO = path.join(TMP, 'instr-ro-sys.md')
+      const hIRO = makeHarness({
+        file: iSysRO, dataRoot: iBase, hubDir: path.join(TMP, 'instr-ro-hub'),
+        discovery: { roots: [], include: ['*.md'], exclude: [], required: cleanRequired({}) },
+      }, { readOnly: true })
+      const iRO = await call(hIRO, '/api/agent-guide/init-instructions', {
+        method: 'POST', headers: saveHeaders(), body: JSON.stringify({}),
+      })
+      check('O8：只读模式拒绝指令骨架初始化且不创建文件', [
+        iRO.status, iRO.json.ok, iRO.json.code, fs.existsSync(iSysRO),
+        fs.existsSync(path.join(resolvePaths(iHome3).dsh, 'AGENTS.md')),
+      ], [403, false, 'read_only', false, false])
+      const getRes = await call(hI, '/api/agent-guide/init-instructions', { method: 'GET', headers: saveHeaders() })
+      const badOrigin = await call(hI, '/api/agent-guide/init-instructions', {
+        method: 'POST', headers: saveHeaders({ origin: 'http://evil.example' }), body: '{}',
+      })
+      const badJson = await call(hI, '/api/agent-guide/init-instructions', {
+        method: 'POST', headers: saveHeaders(), body: 'not-json',
+      })
+      const badArray = await call(hI, '/api/agent-guide/init-instructions', {
+        method: 'POST', headers: saveHeaders(), body: '[]',
+      })
+      check('O9：初始化路由鉴权与非法请求拒绝', [
+        hI.routes.get('/api/agent-guide/init-instructions').auth,
+        getRes.status, badOrigin.status, badJson.status, badArray.status,
+      ], ['required', 405, 403, 400, 400])
+      const badType = await call(hI, '/api/agent-guide/init-instructions', {
+        method: 'POST', headers: saveHeaders({ 'content-type': 'text/plain' }), body: '{}',
+      })
+      check('O10：初始化路由拒绝非 JSON Content-Type', [badType.status, badType.json.code], [415, 'unsupported_media_type'])
+    } finally {
+      if (prevHome === undefined) delete process.env.DSH_HOME
+      else process.env.DSH_HOME = prevHome
+    }
+  }
   const failed = results.filter((r) => !r.ok).length
   console.log('')
   console.log(failed === 0 ? '全部通过（' + results.length + ' 项）' : failed + ' 项失败 / ' + results.length + ' 项')
@@ -1492,7 +1602,7 @@ async function validateReal() {
     let pluginConfig = null
     let sourceKind = null
     for (const item of Array.isArray(doc) ? doc : []) {
-      if (item && item.id === 'agent-hub' && item.config !== undefined) {
+      if (item && item.id === 'agent-guide' && item.config !== undefined) {
         pluginConfig = item.config || {}
         sourceKind = 'row'
       }
@@ -1501,17 +1611,17 @@ async function validateReal() {
       for (const item of Array.isArray(doc) ? doc : []) {
         if (!item || !Array.isArray(item.insert)) continue
         for (const entry of item.insert) {
-          if (entry && (entry.name === 'dsh-agent-hub' || entry.id === 'agent-hub')) {
+          if (entry && (entry.name === 'dsh-agent-guide' || entry.id === 'agent-guide')) {
             pluginConfig = entry.config || {}
             sourceKind = 'insert'
           }
         }
       }
     }
-    if (pluginConfig === null) throw new Error('未在 ' + patchPath + ' 找到 dsh-agent-hub 配置')
+    if (pluginConfig === null) throw new Error('未在 ' + patchPath + ' 找到 dsh-agent-guide 配置')
 
     const harness = makeHarness(pluginConfig, { readOnly: true, rawConfig: true })
-    const st = await call(harness, '/api/agent-hub/state')
+    const st = await call(harness, '/api/agent-guide/state')
     if (st.status !== 200 || !st.json) throw new Error('state 接口异常：HTTP ' + st.status + ' ' + st.body)
     const v = st.json.validation
     const summary = {

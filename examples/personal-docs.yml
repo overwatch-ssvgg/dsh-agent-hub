@@ -1,13 +1,13 @@
 # 个人文档体系与变更感知配置示例（占位路径，复制到 profile 的 cordis.patch.yml 后替换）。
 # 说明：
-#   - 这是对插件 bundle patch 中 agent-hub 行的同 id 覆盖；不要写 insert，避免重复加载。
+#   - 这是对插件 bundle patch 中 agent-guide 行的同 id 覆盖；不要写 insert，避免重复加载。
 #   - Loader 对 config 整体替换、不深合并；请完整保留你需要的字段。
 #   - <HOME> 请替换成你的数据根目录（支持正斜杠）；不需要的字段可删。
-- id: agent-hub
-  name: dsh-agent-hub
+- id: agent-guide
+  name: dsh-agent-guide
   config:
     dataRoot: '<HOME>'
-    file: '<HOME>/.dsh/dsh-agent-hub/instructions/user-system.md'
+    file: '<HOME>/.dsh/dsh-agent-guide/instructions/user-system.md'
     # 可选：用内置 AgentDocs 骨架初始化一个空目录（默认布局见 README）
     # starter:
     #   target: AgentDocs
@@ -26,14 +26,14 @@
         - .git
       required:
         system:
-          path: '<HOME>/.dsh/dsh-agent-hub/instructions/user-system.md'
+          path: '<HOME>/.dsh/dsh-agent-guide/instructions/user-system.md'
           layer: system
-          owner: dsh-agent-hub
-          injectedBy: dsh-agent-hub
+          owner: dsh-agent-guide
+          injectedBy: dsh-agent-guide
         overview:
           path: '<HOME>/docs/README.md'
           layer: routing
-          owner: dsh-agent-hub
+          owner: dsh-agent-guide
           injectedBy: none
       layerOverrides: {}
       layerRules: []
@@ -52,6 +52,6 @@
         - id: instruction
           category: instruction
           files:
-            - '.dsh/dsh-agent-hub/instructions/user-system.md'
+            - '.dsh/dsh-agent-guide/instructions/user-system.md'
       deps:
         profileDir: '.dsh/profiles/desktop'

@@ -1,6 +1,6 @@
 /**
  * change-watch.js —— DSH 内部动态变更感知的共享实现（只读检测 + 按需留痕）。
- * 被 dsh-agent-hub 插件（提示词组装时快路径检测）、基线采集脚本与只读查询脚本共用。
+ * 被 dsh-agent-guide 插件（提示词组装时快路径检测）、基线采集脚本与只读查询脚本共用。
  * 不依赖任何外部进程、系统计划任务或第三方包；只使用 Node 内置模块。
  * 默认只跟踪插件自己的指令文件；更广范围由调用方通过 groups / deps 显式配置。
  */
@@ -24,7 +24,7 @@ export const CATEGORY_LABELS = {
 }
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '__pycache__', '.venv', 'venv', 'cache', '缓存', 'models', 'pnpm-store'])
-export const HUB_DIR_NAME = 'dsh-agent-hub'
+export const HUB_DIR_NAME = 'dsh-agent-guide'
 export const STATE_SUBDIR = 'state'
 export const INSTRUCTION_SUBDIR = 'instructions'
 export const INSTRUCTION_FILENAME = 'user-system.md'
@@ -429,7 +429,7 @@ export function renderRecentMarkdown(event, paths) {
     '',
     '> **职责**：显示最近一次检测到的 DSH 未对账变更摘要。',
     '> **不负责**：完整历史（见 `' + ledgerText + '`）；替代对账与文档修正。',
-    '> **真源**：`' + stateText + '` 的 fingerprints 字段与 `' + ledgerText + '`；本文件由 dsh-agent-hub 检测到漂移时自动重写，对账后由基线采集脚本刷新。',
+    '> **真源**：`' + stateText + '` 的 fingerprints 字段与 `' + ledgerText + '`；本文件由 dsh-agent-guide 检测到漂移时自动重写，对账后由基线采集脚本刷新。',
     '> **改完验证**：重新运行基线采集脚本或变更查询脚本，确认当前漂移状态。',
     '',
     '- **状态**：有未对账变更',
@@ -459,7 +459,7 @@ export function renderNoPendingRecent(info = {}, paths) {
     '',
     '> **职责**：显示最近一次检测到的 DSH 未对账变更摘要。',
     '> **不负责**：完整历史（见 `' + ledgerText + '`）；替代对账与文档修正。',
-    '> **真源**：`' + stateText + '` 的 fingerprints 字段与 `' + ledgerText + '`；本文件由 dsh-agent-hub 检测到漂移时自动重写，对账后由基线采集脚本刷新。',
+    '> **真源**：`' + stateText + '` 的 fingerprints 字段与 `' + ledgerText + '`；本文件由 dsh-agent-guide 检测到漂移时自动重写，对账后由基线采集脚本刷新。',
     '> **改完验证**：重新运行基线采集脚本或变更查询脚本，确认当前漂移状态。',
     '',
     '- **状态**：当前无未对账变更',
@@ -578,7 +578,7 @@ export function checkForChanges(options = {}) {
       eventId,
       at: new Date(now).toISOString(),
       baselineAt,
-      source: 'dsh-agent-hub',
+      source: 'dsh-agent-guide',
       summary: formatCounts(counts),
       counts,
       changes: changes.map(compactEventChange),

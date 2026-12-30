@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Agent Hub",
-    "description": "设置入口：设置 → 插件 → Agent Hub。把用户系统指令注入系统提示词，可从设置页初始化内置 AgentDocs 模板骨架，发现并索引文档供只读 doc_route 工具查询，可选监测 DSH 配置、指令、技能、插件与脚本的文件变更。"
+    "title": "Agent Guide",
+    "description": "设置入口：设置 → 插件 → Agent Guide。把用户系统指令注入系统提示词，可从设置页初始化内置 AgentDocs 模板与用户指令骨架（user-system.md 与 AGENTS.md；只写入缺失文件，已有文件跳过），发现并索引文档供只读 doc_route 工具查询，可选监测 DSH 配置、指令、技能、插件与脚本的文件变更。"
   }
 }

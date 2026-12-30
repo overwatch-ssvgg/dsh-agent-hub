@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Agent Hub",
-    "description": "Settings entry: Settings → Plugins → Agent Hub. Injects user instructions into the system prompt, can initialize the built-in AgentDocs template skeleton from settings, discovers and indexes docs for the read-only doc_route tool, and optionally watches DSH config, instructions, skills, plugins, and scripts for changes."
+    "title": "Agent Guide",
+    "description": "Settings entry: Settings → Plugins → Agent Guide. Injects user instructions into the system prompt, can initialize the built-in AgentDocs template and user-instructions skeleton (user-system.md + AGENTS.md; only missing files are written, existing files are skipped) from settings, discovers and indexes docs for the read-only doc_route tool, and optionally watches DSH config, instructions, skills, plugins, and scripts for changes."
   }
 }

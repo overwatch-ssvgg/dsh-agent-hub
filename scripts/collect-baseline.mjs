@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * collect-baseline.mjs —— 通用基线采集脚本（可选，dsh-agent-hub 自带）。
+ * collect-baseline.mjs —— 通用基线采集脚本（可选，dsh-agent-guide 自带）。
  *
- * 读取插件配置（或 profile 的 cordis.patch.yml 中的 agent-hub 覆盖行）并采集指纹，
+ * 读取插件配置（或 profile 的 cordis.patch.yml 中的 agent-guide 覆盖行）并采集指纹，
  * 写入配置的 hubDir/state/state.json，然后刷新 recent-changes.md 为无未对账状态。
  * 没有个人路径假设；不传 --config 时使用默认配置（只跟踪默认系统指令文件）。
  *
@@ -59,21 +59,21 @@ async function loadYamlModule() {
   throw new Error('找不到 YAML 解析模块（yaml / js-yaml）；可改用 JSON 配置文件或设置 DSH_PROFILE_DIR')
 }
 
-function pickAgentHubConfig(doc) {
+function pickAgentGuideConfig(doc) {
   if (Array.isArray(doc)) {
     for (const item of doc) {
-      if (item && item.id === 'agent-hub' && item.config !== undefined) return item.config || {}
+      if (item && item.id === 'agent-guide' && item.config !== undefined) return item.config || {}
     }
     for (const item of doc) {
       if (!item || !Array.isArray(item.insert)) continue
       for (const entry of item.insert) {
-        if (entry && (entry.name === 'dsh-agent-hub' || entry.id === 'agent-hub')) return entry.config || {}
+        if (entry && (entry.name === 'dsh-agent-guide' || entry.id === 'agent-guide')) return entry.config || {}
       }
     }
     return null
   }
   if (doc && typeof doc === "object") {
-    if (doc.config && typeof doc.config === 'object' && (doc.id === 'agent-hub' || doc.name === 'dsh-agent-hub')) return doc.config
+    if (doc.config && typeof doc.config === 'object' && (doc.id === 'agent-guide' || doc.name === 'dsh-agent-guide')) return doc.config
     return doc
   }
   return null
@@ -86,8 +86,8 @@ async function loadConfig(file) {
     const yamlMod = await loadYamlModule()
     doc = typeof yamlMod.parse === 'function' ? yamlMod.parse(raw) : yamlMod.default.load(raw)
   }
-  const cfg = pickAgentHubConfig(doc)
-  if (cfg === null) throw new Error('在配置文件中找不到 agent-hub 配置：' + file)
+  const cfg = pickAgentGuideConfig(doc)
+  if (cfg === null) throw new Error('在配置文件中找不到 agent-guide 配置：' + file)
   return cfg
 }
 
@@ -129,7 +129,7 @@ async function main() {
   const generatedAt = new Date().toISOString()
   const state = {
     generatedAt,
-    source: 'dsh-agent-hub/scripts/collect-baseline.mjs',
+    source: 'dsh-agent-guide/scripts/collect-baseline.mjs',
     hubDir, dataRoot: watchDataRoot,
     fingerprints,
   }

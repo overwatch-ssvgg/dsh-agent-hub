@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 发布前隐私/通用化预检：扫描仓库文本文件是否包含盘符绝对路径、POSIX 用户目录路径，
- * 以及通过环境变量 AGENT_HUB_PRIVATE_PATTERNS（逗号分隔）提供的本地私人词表。
+ * 以及通过环境变量 AGENT_GUIDE_PRIVATE_PATTERNS（逗号分隔）提供的本地私人词表。
  * 仅依赖 Node 内置模块；不修改任何文件。命中时退出码 1。
  */
 import fs from 'node:fs'
@@ -15,7 +15,7 @@ const patterns = [
   { name: 'Windows 盘符绝对路径', re: /(^|[^A-Za-z])[A-Za-z]:[\\/]/ },
   { name: 'POSIX 用户目录路径', re: new RegExp(slash + '(Use' + 'rs|ho' + 'me)' + slash) },
 ]
-const extra = (process.env.AGENT_HUB_PRIVATE_PATTERNS || '')
+const extra = (process.env.AGENT_GUIDE_PRIVATE_PATTERNS || '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean)

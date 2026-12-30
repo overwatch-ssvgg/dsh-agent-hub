@@ -3,17 +3,17 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { createChangeWatcher, formatCounts, readWatchState, summarizeChanges, resolvePaths, INSTRUCTION_SUBDIR, INSTRUCTION_FILENAME, STATE_SUBDIR, STATE_FILENAMES } from './change-watch.js'
 import { isRefTextPath, extractDocRefs, resolveExistingRef, resolveRefCandidates, textMentionsPath } from './hierarchy.js'
-import { applyStarterMarkerToDiscovery, buildStarterSnapshot, initializeFromTemplate, isInsideDir, resolveStarterConfig } from './starter.js'
+import { applyStarterMarkerToDiscovery, buildInstructionsSnapshot, buildStarterSnapshot, initializeFromTemplate, initializeInstructionsFromTemplate, isInsideDir, resolveStarterConfig } from './starter.js'
 
-export const name = 'dsh-agent-hub'
+export const name = 'dsh-agent-guide'
 // cordis 会等这两个服务就绪再 apply；未注入属性直接读会抛错，?. 接不住。
 export const inject = ['systemPrompt', 'webServer']
 
-const SECTION_NAME = 'dsh-agent-hub:instructions'
+const SECTION_NAME = 'dsh-agent-guide:instructions'
 const SECTION_ORDER = 20
-const DOC_INDEX_SECTION_NAME = 'dsh-agent-hub:doc-index'
+const DOC_INDEX_SECTION_NAME = 'dsh-agent-guide:doc-index'
 const DOC_INDEX_SECTION_ORDER = 21
-const CHANGE_WATCH_SECTION_NAME = 'dsh-agent-hub:change-watch'
+const CHANGE_WATCH_SECTION_NAME = 'dsh-agent-guide:change-watch'
 const CHANGE_WATCH_SECTION_ORDER = 22
 const MAX_BYTES = 12 * 1024
 // 心跳：内容没变也至少 5 分钟刷一次 evaluatedAt，体检才能区分「活着但没改」和「死了」
@@ -128,8 +128,8 @@ function classifyPathForRequired(absPath, ctx) {
 function requiredEntryDefaults(id, descPath, existing, ctx) {
   const isAgents = path.basename(descPath).toLowerCase() === 'agents.md'
   const layer = existing && existing.layer ? existing.layer : (isAgents ? 'instruction' : (id === 'system' ? 'system' : classifyPathForRequired(path.resolve(descPath), ctx)))
-  const owner = existing && existing.owner ? existing.owner : (isAgents ? 'dsh-agent-instructions' : 'dsh-agent-hub')
-  const injectedBy = existing && existing.injectedBy ? existing.injectedBy : (isAgents ? 'external' : (id === 'system' ? 'dsh-agent-hub' : 'none'))
+  const owner = existing && existing.owner ? existing.owner : (isAgents ? 'dsh-agent-instructions' : 'dsh-agent-guide')
+  const injectedBy = existing && existing.injectedBy ? existing.injectedBy : (isAgents ? 'external' : (id === 'system' ? 'dsh-agent-guide' : 'none'))
   return { layer, owner, injectedBy }
 }
 
@@ -473,7 +473,7 @@ function resolveConfig(rawConfig) {
     }
   }
   const baseRequired = {
-    system: { path: filePath, layer: 'system', owner: 'dsh-agent-hub', injectedBy: 'dsh-agent-hub' },
+    system: { path: filePath, layer: 'system', owner: 'dsh-agent-guide', injectedBy: 'dsh-agent-guide' },
   }
   const discovery = resolveDiscoveryConfig(raw.discovery, configErrors, { dataRoot, baseRequired })
   if (Object.prototype.hasOwnProperty.call(discovery.required, 'system')) discovery.required.system.path = filePath
@@ -483,7 +483,7 @@ function resolveConfig(rawConfig) {
   const starter = resolveStarterConfig(raw.starter, configErrors, { dataRoot })
   applyStarterMarkerToDiscovery(discovery, { dataRoot, hubDir, autoDiscover: starter.autoDiscover })
   const changeWatch = resolveChangeWatchConfig(raw.changeWatch, configErrors, { dataRoot, hubDir, basePaths })
-  return { filePath, docsCfg, discovery, configErrors, changeWatch, dataRoot, hubDir, attemptedFile, starter }
+  return { filePath, docsCfg, discovery, configErrors, changeWatch, dataRoot, hubDir, dshHome: basePaths.dsh, attemptedFile, starter }
 }
 export function buildDocIndexText(registry) {
   if (!registry || !Array.isArray(registry.entries)) throw new Error('registry unavailable')
@@ -687,12 +687,13 @@ export function apply(ctx, config) {
   const configErrors = resolved.configErrors
   const dataRoot = resolved.dataRoot
   const hubDir = resolved.hubDir
+  const dshHome = resolved.dshHome
   const dataRootAbs = path.resolve(dataRoot)
   const watchCfg = resolved.changeWatch
   const starterCfg = resolved.starter
 
   const statePath = /\.md$/i.test(filePath) ? filePath.replace(/\.md$/i, '.state.json') : filePath + '.state.json'
-  // 备份目录与指令文件同目录下的 backups/：真实环境即 .dsh\dsh-agent-hub\instructions\backups\
+  // 备份目录与指令文件同目录下的 backups/：真实环境即 .dsh\dsh-agent-guide\instructions\backups\
   const backupDir = path.join(path.dirname(filePath), 'backups')
 
   const includeRegexes = []
@@ -848,7 +849,7 @@ export function apply(ctx, config) {
   // 只认 sha 的话，「插件活着、文件没动」和「插件死了」在体检眼里一模一样。
   function record(s) {
     if (!s.exists) return
-    if (ctx && ctx.__dshAgentHubReadOnly === true) return
+    if (ctx && ctx.__dshAgentGuideReadOnly === true) return
     const now = Date.now()
     if (s.hash === writtenHash && now - lastWriteAt < HEARTBEAT_MS) return
     writtenHash = s.hash
@@ -969,8 +970,8 @@ export function apply(ctx, config) {
       const isAgents = path.basename(abs).toLowerCase() === 'agents.md'
       const relAlias = relAliasFor(abs)
       let layer = desc.layer || 'routing'
-      let owner = desc.owner || 'dsh-agent-hub'
-      let injectedBy = desc.injectedBy || (isAgents ? 'external' : (id === 'system' ? 'dsh-agent-hub' : 'none'))
+      let owner = desc.owner || 'dsh-agent-guide'
+      let injectedBy = desc.injectedBy || (isAgents ? 'external' : (id === 'system' ? 'dsh-agent-guide' : 'none'))
       const override = layerOverrideFor(relAlias, id)
       if (override) {
         if (isAgents) {
@@ -1056,7 +1057,7 @@ export function apply(ctx, config) {
     for (const cand of discoveredList) {
       const isAgents = path.basename(cand.abs).toLowerCase() === 'agents.md'
       let layer = isAgents ? 'instruction' : classifyRel(cand.rel, discovery.layerRules)
-      const owner = isAgents ? 'dsh-agent-instructions' : 'dsh-agent-hub'
+      const owner = isAgents ? 'dsh-agent-instructions' : 'dsh-agent-guide'
       const injectedBy = isAgents ? 'external' : 'none'
       const override = layerOverrideFor(cand.rel)
       if (override) {
@@ -1214,7 +1215,7 @@ export function apply(ctx, config) {
       if (!rel) return null
       const isAgents = path.basename(targetAbs).toLowerCase() === 'agents.md'
       let layer = isAgents ? 'instruction' : classifyRel(rel, discovery.layerRules)
-      const owner = isAgents ? 'dsh-agent-instructions' : 'dsh-agent-hub'
+      const owner = isAgents ? 'dsh-agent-instructions' : 'dsh-agent-guide'
       const injectedBy = isAgents ? 'external' : 'none'
       const override = layerOverrideFor(rel)
       if (override) {
@@ -1890,17 +1891,17 @@ export function apply(ctx, config) {
     interpolate: false, // 必选：否则 {{x}} 会抛 unknown prompt variable，整轮组装挂掉
     replacement: '（用户系统级指令已更新，以下为准）',
     text: () => { const s = readState(); record(s); return s.text },
-  }), 'agent-hub: section')
+  }), 'agent-guide: section')
 
   ctx.effect(() => ctx.systemPrompt.section({
     name: DOC_INDEX_SECTION_NAME,
     order: DOC_INDEX_SECTION_ORDER,
     interpolate: false,
     text: () => safeBuildDocIndexText(() => getRegistry(false)),
-  }), 'agent-hub: doc index section')
+  }), 'agent-guide: doc index section')
 
   // 动态变更感知：挂在系统提示词组装时做 mtime+size 快路径检测；无漂移返回空串（宿主丢弃空段，不占 token）。
-  // __dshAgentHubDisableChangeWatch 仅供离线 selftest 关闭真实目录扫描；__dshAgentHubReadOnly 时不写流水/最近变更。
+  // __dshAgentGuideDisableChangeWatch 仅供离线 selftest 关闭真实目录扫描；__dshAgentGuideReadOnly 时不写流水/最近变更。
   const baseWatchPaths = resolvePaths()
   const watchPaths = {
     home: baseWatchPaths.home,
@@ -1915,13 +1916,13 @@ export function apply(ctx, config) {
     recent: watchCfg.recentFile,
     watchState: watchCfg.watchStateFile,
   }
-  const changeWatcher = watchCfg.enabled && !(ctx && ctx.__dshAgentHubDisableChangeWatch === true)
+  const changeWatcher = watchCfg.enabled && !(ctx && ctx.__dshAgentGuideDisableChangeWatch === true)
     ? createChangeWatcher({ paths: watchPaths, dataRoot: watchCfg.dataRoot, groups: watchCfg.groups, deps: watchCfg.deps, enabled: true })
     : null
   function changeWatchText() {
     if (!changeWatcher) return ''
     try {
-      const res = changeWatcher.check({ readOnly: (ctx && ctx.__dshAgentHubReadOnly === true) || instructionProbeDepth > 0 })
+      const res = changeWatcher.check({ readOnly: (ctx && ctx.__dshAgentGuideReadOnly === true) || instructionProbeDepth > 0 })
       const notice = res && typeof res.notice === 'string' ? res.notice : ''
       let hNotice = ''
       try {
@@ -1994,15 +1995,15 @@ export function apply(ctx, config) {
       order: CHANGE_WATCH_SECTION_ORDER,
       interpolate: false,
       text: () => changeWatchText(),
-    }), 'agent-hub: change watch section')
+    }), 'agent-guide: change watch section')
   }
 
   registerTool()
 
-  // ── 接口 1：GET /api/agent-hub/state（auth anonymous，体检探活依赖） ──
+  // ── 接口 1：GET /api/agent-guide/state（auth anonymous，体检探活依赖） ──
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
-    path: '/api/agent-hub/state',
+    path: '/api/agent-guide/state',
     auth: 'anonymous',
     handler: async (_req, res) => {
       try {
@@ -2033,17 +2034,18 @@ export function apply(ctx, config) {
           tool: { name: toolState.name, registered: Boolean(toolState.registered), error: toolState.error },
           changeWatch: buildChangeWatchSnapshot(),
           starter: buildStarterSnapshot({ dataRoot, hubDir, starterConfig: starterCfg }),
+          instructions: buildInstructionsSnapshot({ dataRoot, filePath, dshHome }),
         })
       } catch (err) {
         sendJson(res, 500, { ok: false, code: 'state_failed', error: errMsg(err) })
       }
     },
-  }), 'agent-hub: state route')
+  }), 'agent-guide: state route')
 
-  // ── 接口 2：GET /api/agent-hub/content（auth required，只读固定指令文件） ──
+  // ── 接口 2：GET /api/agent-guide/content（auth required，只读固定指令文件） ──
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
-    path: '/api/agent-hub/content',
+    path: '/api/agent-guide/content',
     auth: 'required',
     handler: async (req, res) => {
       try {
@@ -2067,9 +2069,9 @@ export function apply(ctx, config) {
         sendJson(res, 500, { ok: false, code: 'read_failed', error: errMsg(err) })
       }
     },
-  }), 'agent-hub: content route')
+  }), 'agent-guide: content route')
 
-  // ── 接口 3：POST /api/agent-hub/save（auth required + loopback Host + 同源 + 严格 JSON） ──
+  // ── 接口 3：POST /api/agent-guide/save（auth required + loopback Host + 同源 + 严格 JSON） ──
   let writeQueue = Promise.resolve()
   function enqueueSave(task) {
     const run = writeQueue.then(task)
@@ -2132,7 +2134,7 @@ export function apply(ctx, config) {
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
-    path: '/api/agent-hub/save',
+    path: '/api/agent-guide/save',
     auth: 'required',
     handler: async (req, res) => {
       try {
@@ -2186,17 +2188,17 @@ export function apply(ctx, config) {
         sendJson(res, 500, { ok: false, code: 'save_failed', error: errMsg(err) })
       }
     },
-  }), 'agent-hub: save route')
+  }), 'agent-guide: save route')
 
-  // ── 接口 4：POST /api/agent-hub/init-docs（auth required + loopback + 同源 + 严格 JSON） ──
+  // ── 接口 4：POST /api/agent-guide/init-docs（auth required + loopback + 同源 + 严格 JSON） ──
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
-    path: '/api/agent-hub/init-docs',
+    path: '/api/agent-guide/init-docs',
     auth: 'required',
     handler: async (req, res) => {
       try {
         if (req.method !== 'POST') { sendMethodNotAllowed(res, 'POST'); return }
-        if (ctx.__dshAgentHubReadOnly === true) {
+        if (ctx.__dshAgentGuideReadOnly === true) {
           sendJson(res, 403, { ok: false, code: 'read_only', error: '插件处于只读模式，拒绝初始化写入' })
           return
         }
@@ -2264,5 +2266,73 @@ export function apply(ctx, config) {
         sendJson(res, 500, { ok: false, code: 'init_failed', error: errMsg(err) })
       }
     },
-  }), 'agent-hub: init-docs route')
+  }), 'agent-guide: init-docs route')
+
+  // ── 接口 5：POST /api/agent-guide/init-instructions（auth required + loopback + 同源 + 严格 JSON） ──
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: '/api/agent-guide/init-instructions',
+    auth: 'required',
+    handler: async (req, res) => {
+      try {
+        if (req.method !== 'POST') { sendMethodNotAllowed(res, 'POST'); return }
+        if (ctx.__dshAgentGuideReadOnly === true) {
+          sendJson(res, 403, { ok: false, code: 'read_only', error: '插件处于只读模式，拒绝初始化写入' })
+          return
+        }
+        const headers = req.headers || {}
+        if (!isLoopbackHost(headers.host)) {
+          sendJson(res, 403, { ok: false, code: 'forbidden_host', error: 'loopback Host required' })
+          return
+        }
+        const remote = req.socket && req.socket.remoteAddress
+        if (!isLoopbackAddress(remote)) {
+          sendJson(res, 403, { ok: false, code: 'forbidden_host', error: 'loopback peer required' })
+          return
+        }
+        if (!isSameOrigin(req)) {
+          sendJson(res, 403, { ok: false, code: 'forbidden_origin', error: 'same-origin request required' })
+          return
+        }
+        if (!isJsonContentType(req)) {
+          sendJson(res, 415, { ok: false, code: 'unsupported_media_type', error: 'content-type must be application/json' })
+          return
+        }
+        let raw
+        try {
+          raw = await readBody(req, BODY_LIMIT_BYTES)
+        } catch (err) {
+          if (err && err.code === 'body_too_large') {
+            sendJson(res, 413, { ok: false, code: 'body_too_large', error: 'request body too large' })
+          } else {
+            sendJson(res, 400, { ok: false, code: 'bad_request', error: errMsg(err) })
+          }
+          return
+        }
+        let body = {}
+        if (raw && raw.length > 0) {
+          try { body = JSON.parse(raw.toString('utf8')) } catch {
+            sendJson(res, 400, { ok: false, code: 'bad_request', error: 'invalid JSON' })
+            return
+          }
+        }
+        if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+          sendJson(res, 400, { ok: false, code: 'bad_request', error: 'body 必须是对象' })
+          return
+        }
+        const result = await enqueueSave(() => initializeInstructionsFromTemplate({ filePath, dshHome, now: new Date() }))
+        if (!result.ok) {
+          const status = result.code === 'invalid_target' ? 400 : 500
+          sendJson(res, status, result)
+          return
+        }
+        if (Array.isArray(result.created) && result.created.includes('user-system.md')) {
+          Object.assign(cache, { exists: false, mtimeMs: -1, size: -1 })
+        }
+        sendJson(res, 200, { ...result, instructions: buildInstructionsSnapshot({ dataRoot, filePath, dshHome }) })
+      } catch (err) {
+        sendJson(res, 500, { ok: false, code: 'init_failed', error: errMsg(err) })
+      }
+    },
+  }), 'agent-guide: init-instructions route')
 }

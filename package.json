@@ -1,16 +1,16 @@
 {
-  "name": "dsh-agent-hub",
-  "version": "0.8.0",
-  "description": "DeepSeek Harness plugin: inject a user instruction section, initialize the built-in AgentDocs template skeleton, build a hierarchical document tree from system to README/AGENTS to anything, query/traverse/read/validate/register docs through doc_route, provide a settings page, and optionally watch DSH-side changes.",
+  "name": "dsh-agent-guide",
+  "version": "0.9.0",
+  "description": "DeepSeek Harness plugin: inject a user instruction section, initialize built-in AgentDocs and user-instructions skeleton templates, build a hierarchical document tree from system to README/AGENTS to anything, query/traverse/read/validate/register docs through doc_route, provide a settings page, and optionally watch DSH-side changes.",
   "license": "MIT",
-  "author": "dsh-agent-hub contributors",
-  "homepage": "https://github.com/overwatch-ssvgg/dsh-agent-hub#readme",
+  "author": "dsh-agent-guide contributors",
+  "homepage": "https://github.com/overwatch-ssvgg/dsh-agent-guide#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/overwatch-ssvgg/dsh-agent-hub.git"
+    "url": "git+https://github.com/overwatch-ssvgg/dsh-agent-guide.git"
   },
   "bugs": {
-    "url": "https://github.com/overwatch-ssvgg/dsh-agent-hub/issues"
+    "url": "https://github.com/overwatch-ssvgg/dsh-agent-guide/issues"
   },
   "keywords": [
     "deepseek-harness",

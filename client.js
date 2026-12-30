@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: "dsh-agent-hub",
+  id: "dsh-agent-guide",
   factory: (require) => {
     const React = require("react");
     const h = React.createElement;
@@ -122,9 +122,9 @@ window.__ModuleLoader__.load({
     ].join("\n");
 
     function injectUiCss() {
-      if (typeof document === "undefined" || document.getElementById("dsh-agent-hub-ui-css")) return;
+      if (typeof document === "undefined" || document.getElementById("dsh-agent-guide-ui-css")) return;
       const el = document.createElement("style");
-      el.id = "dsh-agent-hub-ui-css";
+      el.id = "dsh-agent-guide-ui-css";
       el.textContent = UI_CSS;
       document.head.appendChild(el);
     }
@@ -172,13 +172,15 @@ window.__ModuleLoader__.load({
       const [scanBusy, setScanBusy] = React.useState(false);
       const [starterBusy, setStarterBusy] = React.useState(false);
       const [starterMsg, setStarterMsg] = React.useState(null);
+      const [instructionsBusy, setInstructionsBusy] = React.useState(false);
+      const [instructionsMsg, setInstructionsMsg] = React.useState(null);
 
       const loadAll = React.useCallback(async (keepMsg) => {
         if (!keepMsg) setMsg(null);
         try {
           const both = await Promise.all([
-            fetchJson("/api/agent-hub/state"),
-            fetchJson("/api/agent-hub/content"),
+            fetchJson("/api/agent-guide/state"),
+            fetchJson("/api/agent-guide/content"),
           ]);
           const s = both[0];
           const c = both[1];
@@ -222,7 +224,7 @@ window.__ModuleLoader__.load({
         if (scanBusy) return;
         setScanBusy(true);
         try {
-          const s = await fetchJson("/api/agent-hub/state");
+          const s = await fetchJson("/api/agent-guide/state");
           if (s.ok && s.data) {
             setState(s.data);
             setStateErr(null);
@@ -241,7 +243,7 @@ window.__ModuleLoader__.load({
         setBusy(true);
         setMsg(null);
         try {
-          const r = await fetchJson("/api/agent-hub/save", {
+          const r = await fetchJson("/api/agent-guide/save", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ content: content, baseSha: baseSha }),
@@ -283,7 +285,7 @@ window.__ModuleLoader__.load({
           const target = state.starter.target && state.starter.target.relative
             ? state.starter.target.relative
             : state.starter.configTarget;
-          const r = await fetchJson("/api/agent-hub/init-docs", {
+          const r = await fetchJson("/api/agent-guide/init-docs", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ target }),
@@ -302,6 +304,34 @@ window.__ModuleLoader__.load({
           setStarterBusy(false);
         }
       }, [starterBusy, state, refreshState]);
+
+      const onInitInstructions = React.useCallback(async () => {
+        if (instructionsBusy || !state || !state.instructions) return;
+        setInstructionsBusy(true);
+        setInstructionsMsg(null);
+        try {
+          const r = await fetchJson("/api/agent-guide/init-instructions", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({}),
+          });
+          if (!r.ok || !r.data || r.data.ok !== true) {
+            setInstructionsMsg({ kind: "err", text: "初始化失败：" + errorText(r.status, r.data) });
+            return;
+          }
+          const created = Array.isArray(r.data.created) ? r.data.created.length : 0;
+          const skipped = Array.isArray(r.data.skipped) ? r.data.skipped.length : 0;
+          const text = created > 0
+            ? "已写入 " + created + " 个指令骨架文件" + (skipped > 0 ? "，跳过 " + skipped + " 个已有文件（不覆盖）" : "")
+            : "没有缺失项，已跳过 " + skipped + " 个已有文件（不覆盖）";
+          setInstructionsMsg({ kind: "ok", text });
+          await loadAll(true);
+        } catch (e) {
+          setInstructionsMsg({ kind: "err", text: "网络错误：" + String((e && e.message) || e) });
+        } finally {
+          setInstructionsBusy(false);
+        }
+      }, [instructionsBusy, state, loadAll]);
 
       const editorBytes = bytesOf(content);
       const editorOver = editorBytes > MAX_BYTES;
@@ -325,6 +355,11 @@ window.__ModuleLoader__.load({
       const starterTargetUsable = Boolean(starterTarget && !starterTarget.error &&
         (!starterTarget.exists || (starterTarget.directory && !starterTarget.nonEmpty)));
       const canInitDocs = Boolean(starter && starterTpl && starterTarget && starterTargetUsable && !starterBusy);
+      const instructions = state && state.instructions && typeof state.instructions === "object" ? state.instructions : null;
+      const instructionsTpl = instructions && instructions.template && typeof instructions.template === "object" ? instructions.template : null;
+      const instructionsTargets = instructions && Array.isArray(instructions.targets) ? instructions.targets : [];
+      const instructionsMissing = instructions && typeof instructions.missing === "number" ? instructions.missing : instructionsTargets.filter((t) => !t.exists).length;
+      const canInitInstructions = Boolean(instructions && instructionsTpl && instructionsMissing > 0 && !instructionsBusy);
       const cwStatus = changeWatch ? String(changeWatch.status || "error") : "disabled";
       const cwBadgeClass =
         cwStatus === "clean"
@@ -372,7 +407,7 @@ window.__ModuleLoader__.load({
         h(
           "p",
           { className: "dah-desc" },
-          "Agent Hub 集中管理四块：系统指令（可编辑）、AgentDocs 模板初始化（写入模板）、文档索引（只读）、变更感知（只读）。系统提示词第 " +
+          "Agent Guide 集中管理五块：系统指令（可编辑）、AgentDocs 模板初始化（写入模板）、指令骨架模板初始化（写入模板）、文档索引（只读）、变更感知（只读）。系统提示词第 " +
             (stateSection ? stateSection.order : 20) + " 段来自 user-system.md；只有点击「保存」才写盘，不自动保存，保存后下一轮生效。",
         ),
         msg ? h("div", { className: msgClass, role: "status" }, msg.text) : null,
@@ -515,6 +550,55 @@ window.__ModuleLoader__.load({
                   : null,
                 starterMsg
                   ? h("div", { className: starterMsg.kind === "ok" ? "dah-msg dah-msg-ok" : "dah-msg dah-msg-err", role: "status" }, starterMsg.text)
+                  : null,
+              ),
+        ),
+        h(
+          "div",
+          { className: "dah-section" },
+          h("h3", { className: "dah-title" }, "指令骨架模板与初始化"),
+          h(
+            "p",
+            { className: "dah-desc" },
+            "内置 user-system.md（用户系统指令）与 AGENTS.md（全局兜底）两套通用骨架。只写入缺失文件；已有文件一律跳过、不覆盖，系统指令正文仍由上方编辑器管理。",
+          ),
+          !instructions
+            ? h("p", { className: "dah-desc" }, "指令骨架状态不可用（插件可能尚未加载新版或状态读取失败）。")
+            : h(
+                React.Fragment,
+                null,
+                h(
+                  "div",
+                  { className: "dah-bar" },
+                  instructionsTpl
+                    ? h("span", { className: "dah-badge dah-badge-neutral" }, "模板：" + instructionsTpl.name + " " + instructionsTpl.version + "（" + instructionsTpl.fileCount + " 个文件）")
+                    : h("span", { className: "dah-warn" }, "模板不可用" + (instructions.templateError ? "：" + instructions.templateError : "")),
+                  h("span", { className: "dah-desc" }, instructionsMissing === 0 ? "两个文件都已存在，不会覆盖" : "缺失 " + instructionsMissing + " 个文件，可初始化"),
+                ),
+                instructionsTpl && instructionsTpl.files
+                  ? h("div", { className: "dah-desc" }, "模板文件：" + instructionsTpl.files.join("、"))
+                  : null,
+                h(
+                  "div",
+                  { className: "dah-grid" },
+                  instructionsTargets.map((t, i) =>
+                    h(InfoRow, { key: (t.role || t.name || "target") + "-" + i, label: t.name || t.role },
+                      (t.relative || t.path) + "（" + (t.exists ? "已存在，跳过" : "缺失，可写入") + "）")),
+                ),
+                h(
+                  "div",
+                  { className: "dah-bar" },
+                  h("button", {
+                    type: "button",
+                    className: "dah-btn dah-btn-primary",
+                    disabled: !canInitInstructions,
+                    onClick: onInitInstructions,
+                  }, instructionsBusy ? "初始化中…" : "初始化指令骨架"),
+                  !instructionsTpl ? h("span", { className: "dah-warn" }, "内置模板不可用，无法初始化") : null,
+                  instructionsMissing === 0 ? h("span", { className: "dah-desc" }, "已有文件不会被覆盖；如需更新请手动编辑或使用上方编辑器") : null,
+                ),
+                instructionsMsg
+                  ? h("div", { className: instructionsMsg.kind === "ok" ? "dah-msg dah-msg-ok" : "dah-msg dah-msg-err", role: "status" }, instructionsMsg.text)
                   : null,
               ),
         ),
@@ -744,7 +828,7 @@ window.__ModuleLoader__.load({
       injectUiCss();
       ctx.slots.inject("settings.section", () =>
         ctx.slots.register(
-          { name: "settings.section", id: "agent-hub", order: 25, label: "Agent Hub" },
+          { name: "settings.section", id: "agent-guide", order: 25, label: "Agent Guide" },
           SettingsPage,
         ),
       );
