@@ -1,9 +1,9 @@
 {
-  "name": "dsh-agent-guide",
-  "version": "0.9.0",
-  "description": "DeepSeek Harness plugin: inject a user instruction section, initialize built-in AgentDocs and user-instructions skeleton templates, build a hierarchical document tree from system to README/AGENTS to anything, query/traverse/read/validate/register docs through doc_route, provide a settings page, and optionally watch DSH-side changes.",
+  "name": "dsh-agentdocs-tree",
+  "version": "0.10.0",
+  "description": "DeepSeek Harness plugin AgentDocsTree (package name dsh-agentdocs-tree): components AgentGuide (user instruction injection, templates and change watch), AgentDocsTree (hierarchical document tree, validation and doc_route), and DocMemory (four-line document header and index parsing for document memory).",
   "license": "MIT",
-  "author": "dsh-agent-guide contributors",
+  "author": "dsh-agentdocs-tree contributors",
   "homepage": "https://github.com/overwatch-ssvgg/dsh-agent-guide#readme",
   "repository": {
     "type": "git",
@@ -22,7 +22,9 @@
     "agent-docs",
     "template",
     "instructions",
-    "change-watch"
+    "change-watch",
+    "agentdocstree",
+    "doc-memory"
   ],
   "icon": "icon.svg",
   "type": "module",
@@ -48,7 +50,8 @@
     "locale",
     "examples",
     "templates",
-    "icon.svg"
+    "icon.svg",
+    "components"
   ],
   "scripts": {
     "selftest": "node scripts/selftest.mjs",
@@ -70,5 +73,6 @@
   },
   "engines": {
     "dsh": ">=0.3.0-rc.2 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0"
-  }
+  },
+  "displayName": "AgentDocsTree"
 }

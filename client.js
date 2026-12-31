@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: "dsh-agent-guide",
+  id: "dsh-agentdocs-tree",
   factory: (require) => {
     const React = require("react");
     const h = React.createElement;
@@ -122,9 +122,9 @@ window.__ModuleLoader__.load({
     ].join("\n");
 
     function injectUiCss() {
-      if (typeof document === "undefined" || document.getElementById("dsh-agent-guide-ui-css")) return;
+      if (typeof document === "undefined" || document.getElementById("dsh-agentdocs-tree-ui-css")) return;
       const el = document.createElement("style");
-      el.id = "dsh-agent-guide-ui-css";
+      el.id = "dsh-agentdocs-tree-ui-css";
       el.textContent = UI_CSS;
       document.head.appendChild(el);
     }
@@ -179,8 +179,8 @@ window.__ModuleLoader__.load({
         if (!keepMsg) setMsg(null);
         try {
           const both = await Promise.all([
-            fetchJson("/api/agent-guide/state"),
-            fetchJson("/api/agent-guide/content"),
+            fetchJson("/api/agentdocs-tree/state"),
+            fetchJson("/api/agentdocs-tree/content"),
           ]);
           const s = both[0];
           const c = both[1];
@@ -224,7 +224,7 @@ window.__ModuleLoader__.load({
         if (scanBusy) return;
         setScanBusy(true);
         try {
-          const s = await fetchJson("/api/agent-guide/state");
+          const s = await fetchJson("/api/agentdocs-tree/state");
           if (s.ok && s.data) {
             setState(s.data);
             setStateErr(null);
@@ -243,7 +243,7 @@ window.__ModuleLoader__.load({
         setBusy(true);
         setMsg(null);
         try {
-          const r = await fetchJson("/api/agent-guide/save", {
+          const r = await fetchJson("/api/agentdocs-tree/save", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ content: content, baseSha: baseSha }),
@@ -285,7 +285,7 @@ window.__ModuleLoader__.load({
           const target = state.starter.target && state.starter.target.relative
             ? state.starter.target.relative
             : state.starter.configTarget;
-          const r = await fetchJson("/api/agent-guide/init-docs", {
+          const r = await fetchJson("/api/agentdocs-tree/init-docs", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ target }),
@@ -310,7 +310,7 @@ window.__ModuleLoader__.load({
         setInstructionsBusy(true);
         setInstructionsMsg(null);
         try {
-          const r = await fetchJson("/api/agent-guide/init-instructions", {
+          const r = await fetchJson("/api/agentdocs-tree/init-instructions", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({}),
@@ -343,6 +343,16 @@ window.__ModuleLoader__.load({
       const validation = state && state.validation && typeof state.validation === "object" ? state.validation : null;
       const errors = validation && Array.isArray(validation.errors) ? validation.errors : [];
       const warnings = validation && Array.isArray(validation.warnings) ? validation.warnings : [];
+      const compList = state && Array.isArray(state.components) ? state.components : [];
+      const disabledComps = compList.filter((c) => c && c.enabled === false).map((c) => c.id);
+      const docMemory = state && state.docMemory && typeof state.docMemory === "object" ? state.docMemory : null;
+      const dmLayers = docMemory && docMemory.byLayer && typeof docMemory.byLayer === "object" ? docMemory.byLayer : null;
+      const dmLayerKeys = dmLayers ? Object.keys(dmLayers) : [];
+      const dmIncomplete = docMemory && Array.isArray(docMemory.incomplete) ? docMemory.incomplete : [];
+      const dmNonDoc = docMemory && docMemory.nonDocumentLinks && typeof docMemory.nonDocumentLinks === "object" ? docMemory.nonDocumentLinks : null;
+      const dmEditable = docMemory && typeof docMemory.editableDocumentsTotal === "number" ? docMemory.editableDocumentsTotal : null;
+      const dmExempt = docMemory && typeof docMemory.exemptDocuments === "number" ? docMemory.exemptDocuments : 0;
+      const dmFieldLabels = { responsibility: "职责", notResponsible: "不负责", truth: "真源", verify: "改完验证" };
       const discovery = state && state.discovery && typeof state.discovery === "object" ? state.discovery : null;
       const hierarchy = state && state.hierarchy && typeof state.hierarchy === "object" ? state.hierarchy : null;
       const counts = discovery && discovery.countsByLayer && typeof discovery.countsByLayer === "object" ? discovery.countsByLayer : null;
@@ -407,9 +417,10 @@ window.__ModuleLoader__.load({
         h(
           "p",
           { className: "dah-desc" },
-          "Agent Guide 集中管理五块：系统指令（可编辑）、AgentDocs 模板初始化（写入模板）、指令骨架模板初始化（写入模板）、文档索引（只读）、变更感知（只读）。系统提示词第 " +
+          "AgentDocsTree（兼容包名 dsh-agentdocs-tree）包含 AgentGuide / AgentDocsTree / DocMemory 三个组件：系统指令、模板初始化、文档树、文档记忆与变更感知。系统指令写入 user-system.md；只有点击「保存」才写盘，不自动保存，保存后下一轮生效。系统提示词第 " +
             (stateSection ? stateSection.order : 20) + " 段来自 user-system.md；只有点击「保存」才写盘，不自动保存，保存后下一轮生效。",
         ),
+        disabledComps.length > 0 ? h("p", { className: "dah-desc" }, "已停用组件：" + disabledComps.join("、") + "（config.components 控制）") : null,
         msg ? h("div", { className: msgClass, role: "status" }, msg.text) : null,
         h(
           "div",
@@ -461,11 +472,11 @@ window.__ModuleLoader__.load({
         h(
           "div",
           { className: "dah-section" },
-          h("h3", { className: "dah-title" }, "AgentDocs 模板与初始化"),
+          h("h3", { className: "dah-title" }, "AgentDocsTree 模板与初始化"),
           h(
             "p",
             { className: "dah-desc" },
-            "AgentDocs 模板随插件内置，用于在数据根目录下生成文档骨架（README、规则、能力、参考、待办、配置变更账）。只写入空目录或新目录；已有内容的目录会被拒绝，不覆盖真实文档。",
+            "AgentDocs 模板随插件内置（新树骨架：规则/能力/参考/经验/待办/配置变更账，支持嵌套目录），用于在数据根目录下生成文档骨架。只写入空目录或新目录；已有内容的目录会被拒绝，不覆盖真实文档。",
           ),
           !starter
             ? h("p", { className: "dah-desc" }, "模板状态不可用（插件可能尚未加载新版或状态读取失败）。")
@@ -758,6 +769,84 @@ window.__ModuleLoader__.load({
         h(
           "div",
           { className: "dah-section" },
+          h("h3", { className: "dah-title" }, "文档记忆健康（只读）"),
+          h("p", { className: "dah-desc" }, "DocMemory 解析文档四行头（职责/不负责/真源/改完验证）与索引，生成可检索的文档型记忆卡片；此区只读统计，不修改文件。覆盖率只统计文档（.md/.markdown/.mdx/.txt/.rst）；system/instruction 提示文档按约定豁免；README 链接带入的 .cmd/.mjs/.json 等非文档链接产物单列，不计入覆盖率与缺头清单。"),
+          !docMemory
+            ? h("p", { className: "dah-desc" }, disabledComps.includes("DocMemory") ? "DocMemory 组件已停用（config.components.DocMemory=false）。" : "文档记忆状态不可用（插件可能尚未加载新版或状态读取失败）。")
+            : h(
+                React.Fragment,
+                null,
+                h(
+                  "div",
+                  { className: "dah-bar" },
+                  (docMemory.missingMetadata + docMemory.partialMetadata) === 0
+                    ? h("span", { className: "dah-badge dah-badge-ok" }, "四行头完整")
+                    : h("span", { className: "dah-badge dah-badge-err" }, "有缺头/不完整"),
+                  h("span", { className: "dah-desc" },
+                    "文档 " + docMemory.total + " 篇（可编辑 " + (dmEditable !== null ? dmEditable : "—") + "）· 完整 " + docMemory.fullMetadata + " · 不完整 " + docMemory.partialMetadata +
+                    " · 缺头 " + docMemory.missingMetadata + " · 豁免 " + dmExempt + " · 覆盖率 " + (docMemory.coveragePct !== undefined ? docMemory.coveragePct : "—") +
+                    "% · 索引链接 " + docMemory.linkCount + " 条 · 读取错误 " + docMemory.readErrors +
+                    (dmNonDoc && dmNonDoc.total ? " · 非文档链接产物 " + dmNonDoc.total + " 条（单列，不计入覆盖率）" : "")),
+                ),
+                dmLayers && dmLayerKeys.length > 0
+                  ? h(
+                      "div",
+                      { className: "dah-scroll" },
+                      h(
+                        "table",
+                        { className: "dah-docs" },
+                        h("thead", null, h("tr", null,
+                          h("th", null, "层"), h("th", null, "文档"), h("th", null, "完整"), h("th", null, "不完整"),
+                          h("th", null, "缺头"), h("th", null, "豁免"), h("th", null, "覆盖率"))),
+                        h("tbody", null, dmLayerKeys.map((key) => {
+                          const row = dmLayers[key] || {};
+                          const editableRow = (row.full || 0) + (row.partial || 0) + (row.missing || 0);
+                          const pct = editableRow ? Math.round(((row.full || 0) / editableRow) * 1000) / 10 : null;
+                          return h("tr", { key: "dm-layer-" + key },
+                            h("td", null, (LAYER_LABELS[key] || key) + "（" + key + "）"),
+                            h("td", null, String(row.total || 0)),
+                            h("td", null, String(row.full || 0)),
+                            h("td", null, String(row.partial || 0)),
+                            h("td", null, String(row.missing || 0)),
+                            h("td", null, String(row.exempt || 0)),
+                            h("td", null, pct === null ? "—" : pct + "%"));
+                        })),
+                      ),
+                    )
+                  : null,
+                dmIncomplete.length > 0
+                  ? h(
+                      "details",
+                      null,
+                      h("summary", { className: "dah-desc" }, "缺头/不完整文档（" + dmIncomplete.length + " 篇；仅可编辑文档，展开只读查看）"),
+                      h(
+                        "div",
+                        { className: "dah-scroll", style: { marginTop: "6px" } },
+                        h(
+                          "table",
+                          { className: "dah-docs" },
+                          h("thead", null, h("tr", null,
+                            h("th", null, "id"), h("th", null, "标题"), h("th", null, "层"), h("th", null, "缺失字段"), h("th", null, "路径"))),
+                          h("tbody", null,
+                            dmIncomplete.map((d) =>
+                              h("tr", { key: "dm-miss-" + d.id },
+                                h("td", { className: "dah-mono" }, d.id),
+                                h("td", null, d.title || "—"),
+                                h("td", null, LAYER_LABELS[d.layer] || d.layer || "—"),
+                                h("td", null, (Array.isArray(d.missing) ? d.missing.map((x) => dmFieldLabels[x] || x).join("、") : "—")),
+                                h("td", { className: "dah-mono", title: d.path }, String(d.path || ""))
+                              )
+                            )
+                          )
+                        ),
+                      )
+                    )
+                  : h("p", { className: "dah-desc" }, "所有可编辑文档都带有完整四行头（豁免提示文件与非文档链接产物不计入）。"),
+              ),
+        ),
+        h(
+          "div",
+          { className: "dah-section" },
           h("h3", { className: "dah-title" }, "变更感知（只读）"),
           h(
             "p",
@@ -828,7 +917,7 @@ window.__ModuleLoader__.load({
       injectUiCss();
       ctx.slots.inject("settings.section", () =>
         ctx.slots.register(
-          { name: "settings.section", id: "agent-guide", order: 25, label: "Agent Guide" },
+          { name: "settings.section", id: "agentdocs-tree", order: 25, label: "AgentDocsTree" },
           SettingsPage,
         ),
       );

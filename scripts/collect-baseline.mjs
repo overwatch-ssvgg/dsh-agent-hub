@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * collect-baseline.mjs —— 通用基线采集脚本（可选，dsh-agent-guide 自带）。
+ * collect-baseline.mjs —— 通用基线采集脚本（可选，dsh-agentdocs-tree 自带）。
  *
- * 读取插件配置（或 profile 的 cordis.patch.yml 中的 agent-guide 覆盖行）并采集指纹，
+ * 读取插件配置（或 profile 的 cordis.patch.yml 中的 agentdocs-tree 覆盖行）并采集指纹，
  * 写入配置的 hubDir/state/state.json，然后刷新 recent-changes.md 为无未对账状态。
  * 没有个人路径假设；不传 --config 时使用默认配置（只跟踪默认系统指令文件）。
  *
@@ -62,18 +62,18 @@ async function loadYamlModule() {
 function pickAgentGuideConfig(doc) {
   if (Array.isArray(doc)) {
     for (const item of doc) {
-      if (item && item.id === 'agent-guide' && item.config !== undefined) return item.config || {}
+      if (item && item.id === 'agentdocs-tree' && item.config !== undefined) return item.config || {}
     }
     for (const item of doc) {
       if (!item || !Array.isArray(item.insert)) continue
       for (const entry of item.insert) {
-        if (entry && (entry.name === 'dsh-agent-guide' || entry.id === 'agent-guide')) return entry.config || {}
+        if (entry && (entry.name === 'dsh-agentdocs-tree' || entry.id === 'agentdocs-tree')) return entry.config || {}
       }
     }
     return null
   }
   if (doc && typeof doc === "object") {
-    if (doc.config && typeof doc.config === 'object' && (doc.id === 'agent-guide' || doc.name === 'dsh-agent-guide')) return doc.config
+    if (doc.config && typeof doc.config === 'object' && (doc.id === 'agentdocs-tree' || doc.name === 'dsh-agentdocs-tree')) return doc.config
     return doc
   }
   return null
@@ -87,7 +87,7 @@ async function loadConfig(file) {
     doc = typeof yamlMod.parse === 'function' ? yamlMod.parse(raw) : yamlMod.default.load(raw)
   }
   const cfg = pickAgentGuideConfig(doc)
-  if (cfg === null) throw new Error('在配置文件中找不到 agent-guide 配置：' + file)
+  if (cfg === null) throw new Error('在配置文件中找不到 agentdocs-tree 配置：' + file)
   return cfg
 }
 
@@ -129,7 +129,7 @@ async function main() {
   const generatedAt = new Date().toISOString()
   const state = {
     generatedAt,
-    source: 'dsh-agent-guide/scripts/collect-baseline.mjs',
+    source: 'dsh-agentdocs-tree/scripts/collect-baseline.mjs',
     hubDir, dataRoot: watchDataRoot,
     fingerprints,
   }

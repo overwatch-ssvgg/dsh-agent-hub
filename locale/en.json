@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Agent Guide",
-    "description": "Settings entry: Settings → Plugins → Agent Guide. Injects user instructions into the system prompt, can initialize the built-in AgentDocs template and user-instructions skeleton (user-system.md + AGENTS.md; only missing files are written, existing files are skipped) from settings, discovers and indexes docs for the read-only doc_route tool, and optionally watches DSH config, instructions, skills, plugins, and scripts for changes."
+    "title": "AgentDocsTree",
+    "description": "Settings entry: Settings → Plugins → AgentDocsTree (package id dsh-agentdocs-tree kept for compatibility). The DSH plugin card counts one bundle plugin row; inside, three components are toggled independently via config.components: AgentGuide (user instruction injection, built-in template initialization, change watch), AgentDocsTree (hierarchical document discovery/validation and doc_route tool), DocMemory (four-line header and index parsing for document memory cards). Initializes the new-tree AgentDocs template and user-instructions skeleton, writing only missing files and never overwriting real docs."
   }
 }

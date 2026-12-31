@@ -1,5 +1,25 @@
 # Changelog
 
+## 2027-01-01（v0.10.0 彻底改名 dsh-agentdocs-tree）
+- 包名/插件 id 从 `dsh-agent-guide` 彻底改名为 `dsh-agentdocs-tree`；源码目录、profile 依赖与锁文件、profile 副本目录、Cordis 配置项 id/name、hubDir/状态目录、系统提示 section 名、指令模板 ID、客户端注册/设置 id 与 CSS id 全部同步；包版本升至 0.10.0，显示名保持 **AgentDocsTree**。
+- 新 API 规范路径为 `/api/agentdocs-tree/*`；旧 `/api/agent-guide/*` 保留兼容别名，旧页面在刷新前仍可工作。
+- 数据目录由 `.dsh/dsh-agent-guide/` 复制迁移到 `.dsh/dsh-agentdocs-tree/`（旧目录暂留原位 `.dsh/dsh-agent-guide/` 作回滚；备份副本位于 `备份/_归档/2027-01/插件改名前-20270101-0045/`）。
+- 远端 GitHub 仓库 URL 仍保留旧名 `overwatch-ssvgg/dsh-agent-guide`，待仓库实际改名后再同步。
+- 测试与守护：selftest、release-check 断言更新为新包名/新路由，并补充旧路由兼容断言；以下历史条目保持原文（其中的 `dsh-agent-guide` 是当时旧名，非当前名称）。
+- 修复 `config.components` 别名交叉：`agent-guide` 恢复映射 AgentGuide，`agentdocs-tree` 与 `agent-docs-tree` 都映射 AgentDocsTree，不再出现 `agentdocs-tree` 停用 AgentGuide 的歧义；selftest 增加 N11g 别名断言。
+- README/locale 明确 DSH 插件卡按 bundle 插件行显示“包含的组件 共 1 个”，包内三组件通过 `config.components` 控制；README 版本行纠正为 v0.10.0。旧 hub 与旧 profile 副本继续保留作回滚，体检失败项仅为既有 dsh-awaken README 不一致。
+
+## 2026-12-31（显示名 AgentDocsTree、三组件与 2.0 模板）
+
+- Component runtime: `config.components` now toggles `AgentGuide`, `AgentDocsTree`, `DocMemory` independently (boolean or `{ enabled }`; `false` disables all, invalid entries reported in config errors). Disabled runtime gates: no section injection for that component, no `doc_route` registration when AgentDocsTree is off, write/init routes reject with `component_disabled`, `state.docMemory` is null when DocMemory is off.
+- Component ownership split (deep split): root `index.js` is now a thin entry (74 lines) that only resolves config, wires `createAgentGuide`/`createAgentDocsTree`, and aggregates `GET /api/agent-guide/state`. Main logic lives in `components/config.js` (component enable parsing), `components/shared.js` (shared utilities/queue), `components/AgentGuide/index.js` (instruction state, section injection, change-watch, save/init-instructions routes), `components/AgentDocsTree/index.js` (registry, validation, `doc_route` tools, init-docs routes, doc-index text), and `components/DocMemory/index.js`. `starter.js`/`change-watch.js` live under `components/AgentGuide/`, `hierarchy.js` under `components/AgentDocsTree/`; root `starter.js`/`change-watch.js`/`hierarchy.js` remain compatibility re-export shims. Architecture guard tests P1–P6 keep the root thin.
+
+- Display name changed to AgentDocsTree; package name, config key, routes, hubDir and API paths remain dsh-agent-guide for compatibility.
+- One plugin, three components under `components/`: AgentGuide (instructions/templates/change watch), AgentDocsTree (document tree + doc_route), DocMemory (parses four-line metadata headers 职责/不负责/真源/改完验证 and index links into searchable document-memory cards; compact summary exposed as `state.docMemory`).
+- DocMemory health & classification: `buildDocMemory` distinguishes real documents (`.md`/`.markdown`/`.mdx`/`.txt`/`.rst`) from non-document link artifacts (`.cmd`/`.mjs`/`.js`/`.json`/`.yml` etc.), which are reported separately as `nonDocumentLinks` and excluded from four-line-header coverage and the missing-header list; prompt documents in `system`/`instruction` layers follow the documented exemption policy (`exemptDocuments`) instead of being counted as missing. `coveragePct` is computed over editable documents only (`editableDocumentsTotal = full + partial + missing`). The settings page shows documents/editable/full/partial/missing/exempt/coverage, per-layer exempt counts, and the non-document link count, and lists only editable missing documents. Selftest adds classification/exemption assertions and architecture guard P1–P6 (458 checks).
+- AgentDocs template bumped to 2.0.0: 41 skeleton files in the new nested tree (规则/能力/参考/经验 domain indexes, 待办, 配置变更账); starter creates nested target directories; selftest updated.
+- Plugin README template references updated to the new tree; corrupted template path references fixed.
+
 ## v0.9.0
 
 - Renamed the plugin from dsh-agent-hub to dsh-agent-guide (display name Agent Guide): package/repository URLs, plugin id, API routes, data directory, system section names, settings slot/CSS ids and internal identifiers were renamed to avoid colliding with the multi-agent collaboration plugin.

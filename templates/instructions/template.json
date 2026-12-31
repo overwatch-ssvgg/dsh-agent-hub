@@ -1,6 +1,6 @@
 {
-  "id": "agent-guide-instructions",
-  "name": "Agent Guide 指令骨架",
+  "id": "agentdocs-tree-instructions",
+  "name": "AgentDocsTree 指令骨架",
   "version": "1.0.0",
   "description": "通用的用户系统指令与 AGENTS.md 全局兜底骨架：思考纪律、汇报规则、红线占位、身份职责与文档路由指针。",
   "files": [

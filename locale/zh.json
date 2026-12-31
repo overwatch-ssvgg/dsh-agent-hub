@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Agent Guide",
-    "description": "设置入口：设置 → 插件 → Agent Guide。把用户系统指令注入系统提示词，可从设置页初始化内置 AgentDocs 模板与用户指令骨架（user-system.md 与 AGENTS.md；只写入缺失文件，已有文件跳过），发现并索引文档供只读 doc_route 工具查询，可选监测 DSH 配置、指令、技能、插件与脚本的文件变更。"
+    "title": "AgentDocsTree",
+    "description": "设置入口：设置 → 插件 → AgentDocsTree（包名 dsh-agentdocs-tree 兼容保留）。DSH 插件卡按 bundle 插件行计显示“共 1 个”；包内三组件通过 config.components 独立启停：AgentGuide（用户系统指令注入、内置模板初始化和变更感知）、AgentDocsTree（文档树发现/校验与 doc_route 查询）、DocMemory（解析四行头与索引生成文档记忆卡片）。设置页可初始化新树 AgentDocs 模板与用户指令骨架（只写缺失文件，不覆盖真实文档）。"
   }
 }
